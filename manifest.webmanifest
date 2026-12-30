@@ -1,0 +1,26 @@
+{
+  "name": "YKS Rotam · TJÜ Yolu",
+  "short_name": "YKS Rotam",
+  "description": "Sayısal YKS & TJÜ Mühendislik kişisel çalışma, ödev, deneme analizi ve odak uygulaması",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0C0F14",
+  "theme_color": "#0C0F14",
+  "icons": [
+    {
+      "src": "ikon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "ikon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

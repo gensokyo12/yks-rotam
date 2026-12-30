@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="tr" data-tema="koyu">
+<head>
+  <meta charset="utf-8">
+  <title>YKS Rotam · TJÜ Yolu</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0C0F14">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="YKS Rotam">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="ikon-180.png">
+  <link rel="apple-touch-icon" href="ikon-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Serif+JP:wght@700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <canvas id="sahne" width="390" height="124" role="img" aria-label="Evden Torii kapısına ve kütüphaneye giden manga sahnesi"></canvas>
+    <div id="hud">
+      <b id="gunsay" class="hud-hap">YKS Rotam</b>
+      <button id="tematus" class="hud-hap hud-tema" type="button" aria-label="Temayı değiştir">Washi</button>
+    </div>
+  </header>
+
+  <div id="kur-bar" hidden style="max-width:620px;margin:12px auto 0;padding:0 14px">
+    <section class="k" style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-color:var(--akane)">
+      <div><b style="font-family:Outfit,sans-serif">Telefona Uygulama Olarak Kur</b><p class="soluk">İnternetsiz ve tam ekran çalışır.</p></div>
+      <button id="kur-tus" class="b" type="button">Yükle</button>
+    </section>
+  </div>
+
+  <main id="ekran" tabindex="-1"></main>
+  <nav id="nav" aria-label="Ana menü"></nav>
+  <div id="odak" role="dialog" aria-modal="true" aria-label="Odak sayacı" hidden></div>
+  <button id="akan" data-o="ac" type="button" hidden></button>
+  <div id="bildir" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="engine.js"></script>
+  <script src="art.js"></script>
+  <script src="app.js"></script>
+  <script>
+    // Android Chrome tek dokunuşla PWA kurulum desteği
+    let kurOlay = null;
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      kurOlay = e;
+      document.getElementById('kur-bar').hidden = false;
+    });
+    document.getElementById('kur-tus')?.addEventListener('click', async () => {
+      if (!kurOlay) return;
+      kurOlay.prompt();
+      await kurOlay.userChoice;
+      kurOlay = null;
+      document.getElementById('kur-bar').hidden = true;
+    });
+    window.addEventListener('appinstalled', () => {
+      document.getElementById('kur-bar').hidden = true;
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.storage?.persist?.().catch(() => {});
+    }
+  </script>
+</body>
+</html>

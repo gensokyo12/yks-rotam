@@ -770,3 +770,170 @@ h2 + .net { border-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ================= SENSEI (GEMINI REHBER), FOTOĞRAF KASASI & ALARM MERKEZİ ================= */
+.dort-sekme {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.dort-sekme .b {
+  padding: 8px 6px;
+  font-size: 12.5px;
+  min-height: 42px;
+}
+
+.foto-kutu {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  background: #000;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+.foto-kutu.tam {
+  max-height: 78vh;
+  cursor: zoom-out;
+}
+
+.sohbet-alan {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+}
+.balon {
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1.8px solid var(--border);
+  font-size: 14.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.balon.user {
+  background: var(--panel-alt);
+  margin-left: 24px;
+}
+.balon.assistant {
+  background: var(--panel);
+  border-left: 4px solid var(--akane);
+  margin-right: 12px;
+}
+.balon .kim {
+  display: block;
+  font: 700 11.5px 'Outfit', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--akane);
+  margin-bottom: 4px;
+}
+
+.foto-izgara {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.foto-kart {
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.foto-kart img {
+  width: 100%;
+  height: 128px;
+  object-fit: cover;
+  border-bottom: 1.5px solid var(--border);
+  background: #111;
+}
+.foto-kart .bilgi {
+  padding: 8px 10px;
+  font-size: 13px;
+  display: grid;
+  gap: 3px;
+}
+
+.ozet-icerik {
+  white-space: pre-wrap;
+  font-size: 14.5px;
+  line-height: 1.5;
+  background: var(--panel-alt);
+  padding: 11px 13px;
+  border-radius: 8px;
+  border-left: 3.5px solid var(--kin);
+  margin: 8px 0;
+}
+
+/* Alarm Gün Kartları */
+.alarm-gun {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-sm);
+}
+.alarm-gun.haftasonu {
+  border-color: var(--akane);
+}
+.alarm-gun.kapali {
+  opacity: 0.58;
+}
+.alarm-ust {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.salter {
+  min-width: 68px;
+  min-height: 36px;
+  padding: 4px 11px;
+  border-radius: 99px;
+  border: 2px solid var(--border);
+  font: 700 12.5px 'Outfit', sans-serif;
+  text-align: center;
+}
+.salter.acik { background: var(--take); color: #fff; }
+.salter.kapali { background: var(--panel-alt); color: var(--muted); }
+
+.hap-sira {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--panel-alt);
+  border: 1.5px solid var(--border-soft);
+  font: 600 12.5px 'JetBrains Mono', monospace;
+}
+
+#alarm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(11, 14, 20, 0.96);
+  color: #F8FAFC;
+  padding: 24px 18px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 16px;
+}
+#alarm-modal[hidden] { display: none; }
+#alarm-modal .dev-saat {
+  font: 800 64px/1 'JetBrains Mono', monospace;
+  color: var(--akane);
+}
+

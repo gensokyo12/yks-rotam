@@ -1,5 +1,5 @@
-// YKS Rotam — Çevrimdışı (Offline-First + Otomatik Güncelleme) Service Worker
-const CACHE = 'yks-rotam-v1', FONT_CACHE = 'yks-rotam-font-v1';
+// YKS Rotam — Çevrimdışı (Offline-First + Otomatik Güncelleme) Service Worker v2
+const CACHE = 'yks-rotam-v2', FONT_CACHE = 'yks-rotam-font-v1';
 const DOSYALAR = [
   './',
   'index.html',
@@ -7,7 +7,10 @@ const DOSYALAR = [
   'data.js',
   'engine.js',
   'art.js',
+  'sensei.js',
+  'alarm.js',
   'app.js',
+  'GeminiRehber.md',
   'manifest.webmanifest',
   'ikon-180.png',
   'ikon-512.png'
@@ -31,7 +34,6 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
   if (u.origin === location.origin) {
-    // Stale-while-revalidate: anında önbellekten açılır, arka planda yeni sürüm varsa günceller
     e.respondWith(
       caches.open(CACHE).then(async c => {
         const cached = await c.match(e.request, { ignoreSearch: true });

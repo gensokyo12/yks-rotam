@@ -1,4 +1,4 @@
-// YKS Rotam — Uygulama, Ekranlar, Dershane Ödevleri, Deneme Analizi ve Odak Sayacı
+// YKS Rotam v2 — Uygulama, Sensei Gemini Rehber, Fotoğraflı Tekrar, Alarm Merkezi ve Odak Sayacı
 {
   const $ = s => document.querySelector(s), ekran = $('#ekran');
   const es = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -10,7 +10,7 @@
   const GUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
   const KISA = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
   const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-  const tarih = d => d ? (+d.slice(8, 10) + ' ' + AY[+d.slice(5, 7) - 1]) : '';
+  const tarih = d => d && d < '9000' ? (+d.slice(8, 10) + ' ' + AY[+d.slice(5, 7) - 1]) : '';
 
   const DERS = {
     amat: 'AYT Matematik', geo: 'Geometri (TYT+AYT)', akim: 'AYT Kimya', afiz: 'AYT Fizik', abiy: 'AYT Biyoloji',
@@ -33,8 +33,8 @@
 
   const RUTIN = {
     paragraf: ['Paragraf / Türkçe branş denemesi', '345 ve PLE bittiği için süre tutarak 20-25 soru branş çöz, yanlışını işaretle.'],
-    tekrar: ['Aralıklı tekrar ve soru kasası', 'Günü gelen konuları hızlıca tara ve kasadaki soruları çöz.'],
-    tekrar45: ['Haftalık tekrar ve soru kasası', 'Bu hafta biten konuları ve deneme kasasını temizle.'],
+    tekrar: ['Aralıklı tekrar ve soru kasası', 'Günü gelen konuları, fotoğraflı soruları ve özet kartlarını tara.'],
+    tekrar45: ['Haftalık tekrar ve soru kasası', 'Bu hafta biten konuları, özetleri ve deneme kasasını temizle.'],
     defter: ['Soru defteri (Dünün yapamadıkların)', 'Kitabı aç, çözüme bakmadan yeniden dene.'],
     yanlis: ['Deneme yanlışları ve soru kasası', 'Perşembe denemesinde ve önceki denemelerde kaçan soruları kapatıp çöz.'],
     deneme: ['Dershane TYT denemesi', '165 dakika, saat 10.00. Turlama tekniğiyle ilerle.'],
@@ -47,7 +47,9 @@
 
   let D = { done: {}, ayar: {}, ek: {}, kisa: {}, net: {}, analiz: {}, olcum: {}, odev: {} };
   const ALAN = ['done', 'ayar', 'ek', 'kisa', 'net', 'analiz', 'olcum', 'odev'];
-  let yerelVar = true, sekme = 'bugun', alt = null, acikHafta = null, dersFiltre = 'hepsi', sehirFiltre = 'hepsi';
+  let yerelVar = true, sekme = 'bugun', alt = null, acikHafta = null, dersFiltre = 'hepsi', dersMod = 'konu', sehirFiltre = 'hepsi';
+  let senseiAlt = 'soru', aktifSoruId = null, senseiYukleniyor = false, fotoTam = false;
+  let ozelAlarmGunSec = [6, 0]; // Varsayılan Cmt-Paz
   let bugun = bugunKi(), P = [], ISLER = {}, HEPSI = [], IS = {};
   let A = { k: null, adim: 0, tek: false }, F = {};
 
@@ -71,13 +73,20 @@
 
   oku();
   const ayar = () => ({ ...VARSAYILAN, ...D.ayar });
+  const yedekMetni = () => JSON.stringify(Object.fromEntries(ALAN.map(a => [a, D[a]])));
+
   const temaUygula = () => {
     const t = ayar().tema === 'acik' ? 'acik' : 'koyu';
     document.documentElement.dataset.tema = t;
     const m = document.querySelector('meta[name="theme-color"]');
     if (m) m.content = t === 'koyu' ? '#0C0F14' : '#F5F0E6';
     const b = $('#tematus');
-    if (b) b.innerHTML = t === 'koyu' ? `${simge('gunes', 'currentColor', 'width="15" height="15"')} Washi` : `${simge('ay', 'currentColor', 'width="15" height="15"')} Gece`;
+    if (b) b.innerHTML = t === 'koyu' ? `${simge('gunes', 'currentColor', 'width="14" height="14"')} Washi` : `${simge('ay', 'currentColor', 'width="14" height="14"')} Gece`;
+    const ab = $('#alarmtus');
+    if (ab) {
+      const sr = AlarmMerkezi.siradakiAlarm(ayar());
+      ab.innerHTML = `${simge('zil', sr ? 'var(--akane)' : 'currentColor', 'width="14" height="14"')} ${sr ? sr.saat : 'Kapalı'}`;
+    }
   };
 
   function hizKur() {
@@ -105,7 +114,7 @@
 
   const titre = p => { try { navigator.vibrate?.(p); } catch {} };
   let bt;
-  const bildir = t => { $('#bildir').textContent = t; clearTimeout(bt); bt = setTimeout(() => $('#bildir').textContent = '', 2700); };
+  const bildir = t => { $('#bildir').textContent = t; clearTimeout(bt); bt = setTimeout(() => $('#bildir').textContent = '', 2800); };
   function patlat(el) {
     if (az.matches || !el) return;
     const r = el.getBoundingClientRect();
@@ -121,7 +130,6 @@
   /* Hedef & Rank Yardımcıları */
   const aktifHedef = () => TJU_HEDEFLER.find(x => x.id === ayar().hedefId) || TJU_HEDEFLER[1];
   const obpKat = () => +ayar().not ? Math.exp(0.00977 * (89 - (+ayar().not))) : 1;
-  const bin = n => n >= 2e5 ? '200 bin+' : `${Math.round(n / 1e3)} bin`;
   const aralik = o => `${Math.max(1, Math.round(o.iyi / 1e3))}-${o.kotu >= 2e5 ? '200+' : Math.round(o.kotu / 1e3)} bin`;
 
   const rankAd = n => `${RANK[n][0]} · ${RANK[n][1]}`, ENUST = RANK.length - 1;
@@ -181,10 +189,12 @@
         const tKonu = tk ? tekrarlar(UNITS, durum().done, bugun, D.olcum, tk) : [];
         const rGeri = recete(D.net, D.analiz).geri;
         const kSay = kasaBekleyen(D.net, D.analiz, bugun).length;
+        const fSay = Sensei.bekleyenSorular(bugun).length;
         const parcalar = [
           tKonu.length && `Tekrar: ${tKonu.map(x => x.n).join(', ')}`,
+          fSay && `Sensei kasasında ${fSay} fotoğraflı soru`,
           rGeri.length && `Denemede 2 kez kaçan: ${rGeri.slice(0, 2).map(x => BIRIM[x]?.n || x).join(', ')}`,
-          kSay && `Kasada ${kSay} soru bekliyor`
+          kSay && `Kasada ${kSay} deneme sorusu`
         ].filter(Boolean);
         if (parcalar.length) altYazi = `${parcalar.join(' · ')} (${i.dk} dk)`;
         if (kSay) sag = `<button class="ac" data-kasa="1">Kasa</button>`;
@@ -204,7 +214,7 @@
     </div>${i.yarim && !ok ? `<div class="alt"><button class="b a" data-pay="${es(i.id)}|${i.dk}" ${tamam(i) ? 'disabled' : ''}>${tamam(i) ? 'Bugünkü pay tamam' : 'Bugünkü payını yaptım'}</button></div>` : ''}`;
   }
 
-  const DEFTER_DERS = ['amat', 'mat', 'geo', 'afiz', 'fiz', 'akim', 'kim'];
+  const DEFTER_DERS = ['amat', 'mat', 'geo', 'afiz', 'fiz', 'akim', 'kim', 'abiy', 'biy'];
   function gorevKart(b, n) {
     const tam = b.isler.every(tamam), u = BIRIM[b.u];
     const renk = b.odev ? 'var(--odev)' : `var(--${b.s})`;
@@ -217,13 +227,13 @@
       ${u?.h ? `<p class="not">${es(u.h)}</p>` : ''}
       ${b.isler.map(isSatir).join('')}
       ${tam && !yazilabilir ? '' : `<div class="alt">
-        ${tam ? '' : `<button class="b a" data-odak="${n}">${simge('sayac', 'currentColor', 'width="16" height="16"')} Sayacı başlat</button>`}
-        ${yazilabilir ? `<button class="b a" data-yaz="${es(b.u || DERS[b.s])}">Yapamadığımı deftere yaz</button>` : ''}
+        ${tam ? '' : `<button class="b a" data-odak="${n}">${simge('sayac', 'currentColor', 'width="15" height="15"')} Sayacı başlat</button>`}
+        ${yazilabilir ? `<button class="b a" data-senseisoru="${es(b.s)}">${simge('kamera', 'currentColor', 'width="15" height="15"')} Fotoğrafla Sensei'ye sor</button>` : ''}
       </div>`}
     </section>`;
   }
 
-  /* Bugün Ekranı */
+  /* ================= BUGÜN EKRANI (FOTOĞRAFLI TEKRAR + ÖZET KARTI + ALARM DAHİL) ================= */
   const yolId = k => `y:${bugun}:${k}`;
   const haftaKapi = () => [0, 1, 2, 3, 4, 5, 6].map(i => gunEkle(haftaBasi(bugun), i)).map(g => [g, bittiMi(`y:${g}:kapi`) || bittiMi(`y:${g}:kutup`)]);
   const KRITIK = [
@@ -262,6 +272,49 @@
     </section>`;
   }
 
+  // Bugün ekranına düşen aralıklı fotoğraflı soru ve özet kartları
+  function bugunSenseiTekrarKartlari() {
+    let html = '';
+    const bekOzet = Sensei.bekleyenOzetler(bugun);
+    if (bekOzet.length) {
+      const oz = bekOzet[0];
+      html += `<section class="k" style="border-color:var(--kin)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <span class="jp-etiket" style="color:var(--kin)">暗記カード · Günün Formül & Özet Kartı (${bekOzet.length})</span>
+          <span class="orn">${DERS[oz.ders] || oz.ders}</span>
+        </div>
+        <h2 style="margin-top:4px">${es(oz.baslik)}</h2>
+        <div class="ozet-icerik">${es(oz.icerik)}</div>
+        <div class="ikili">
+          <button class="b yesil" data-ozetok="${es(oz.id)}">Okudum, Aklımda ✓</button>
+          <button class="b a" data-ozetyarin="${es(oz.id)}">Yarın Tekrar Göster</button>
+        </div>
+      </section>`;
+    }
+
+    const bekSoru = Sensei.bekleyenSorular(bugun);
+    if (bekSoru.length) {
+      const s = bekSoru[0];
+      html += `<section class="k" style="border-color:var(--akane)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <span class="jp-etiket">再挑戦 · Zamanında Yapamadığın Soru (${bekSoru.length})</span>
+          <span class="orn">Kutu ${(s.kutu || 0) + 1}/4</span>
+        </div>
+        <h2 style="margin:4px 0">${es(s.konu || DERS[s.ders] || 'Fotoğraflı Soru')}</h2>
+        <p class="soluk" style="margin-bottom:8px">${tarih(s.tarih)} günü Sensei'ye sormuştun. Kağıtta tekrar çözmeyi dene — çözümü hatırlıyor musun?</p>
+        ${s.foto ? `<img src="${s.foto}" alt="Tekrar sorusu" class="foto-kutu ${fotoTam === s.id ? 'tam' : ''}" data-fotozoom="${es(s.id)}">` : ''}
+        ${s.takilma || s.kural ? `<details style="margin-top:8px"><summary><span>İpucu: O gün nerede takılmıştın?</span><span class="orn">Göster</span></summary><p class="soluk"><b>Takıldığın yer:</b> ${es(s.takilma || '-')}<br><b>Altın kural:</b> ${es(s.kural || '-')}</p></details>` : ''}
+        ${s.cozum ? `<details><summary><span>Sensei Çözüm Özeti</span><span class="orn">Aç</span></summary><div class="ozet-icerik">${es(s.cozum)}</div></details>` : ''}
+        <div class="sira" style="margin-top:10px">
+          <button class="b yesil" data-fotook="${es(s.id)}">Çözdüm, Hatırlıyorum ✓</button>
+          <button class="b a" data-fotoyarin="${es(s.id)}">Takıldım (Yarın Sor)</button>
+          <button class="b a" data-soruac="${es(s.id)}">Sensei Sohbetini Aç</button>
+        </div>
+      </section>`;
+    }
+    return html;
+  }
+
   function bugunEkran() {
     if (alt === 'defter') return defterEkran();
     if (alt === 'odev') return odevEkran();
@@ -270,6 +323,7 @@
     const k = bittiMi(yolId('kapi')), v = bittiMi(yolId('kutup'));
     const aktifOdevSay = Object.values(D.odev).filter(o => o && !o.sil && !bittiMi('o:' + o.id)).length;
     const bitenKonuSay = UNITS.filter(u => ISLER[u.s].filter(i => i.u === u.id).every(i => bittiMi(i.id))).length;
+    const srAlarm = AlarmMerkezi.siradakiAlarm(ayar());
 
     const basliklar = {
       dershane: `${GUN[haftaGunu(bugun)]} · Dershane Sonrası`,
@@ -311,7 +365,15 @@
 
     h += rankSerit();
 
-    // İlk açılış hızlı kurulum kartı (hiç konu işaretlenmediyse)
+    // Sıradaki Otomatik Alarm Şeridi
+    h += `<button class="k serit" data-alt="alarm">
+      <span class="dugum-rozet" style="background:var(--akane);color:#fff;width:44px;height:44px">${simge('zil', '#fff')}</span>
+      <div><b>${srAlarm ? `Sıradaki Alarm: ${srAlarm.gunAd} ${srAlarm.saat}` : 'Ders Alarmları Kapalı'}</b><small style="margin:0">${srAlarm ? `${es(srAlarm.baslik)} · Hafta sonu ve güne özel düzenle` : 'Hafta sonu ve ders saatlerine göre otomatik alarm aç'}</small></div>
+    </button>`;
+
+    // Günü gelen fotoğraflı sorular ve formül/özet kartları!
+    h += bugunSenseiTekrarKartlari();
+
     if (bitenKonuSay === 0 && !D.ayar.kurulumTamam) {
       h += `<section class="k" style="border-color:var(--akane)">
         <span class="jp-etiket">初期設定 · İlk Kurulum</span>
@@ -325,7 +387,6 @@
       </section>`;
     }
 
-    // Perşembe günleri tek dokunuşla TYT <-> AYT deneme seçici
     if (g.tur === 'deneme') {
       const suAnAyt = aytDenemeMi(bugun, ayar());
       h += `<section class="k">
@@ -338,7 +399,6 @@
       </section>`;
     }
 
-    // Kütüphane / Masaya Oturma Kartı
     if (['serbest', 'pazar', 'dershane', 'deneme', 'son'].includes(g.tur)) {
       const serbestMi = g.tur === 'serbest' || g.tur === 'pazar';
       h += `<section class="k gorev" style="--c:var(--take)">
@@ -353,17 +413,21 @@
       </section>`;
     }
 
-    // Dershane Ödevleri Hızlı Barı
-    h += `<button class="k serit" data-alt="odev">
-      <span class="dugum-rozet" style="background:var(--odev);color:#fff;width:46px;height:46px">${simge('odev', '#fff')}</span>
-      <div><b>Dershane Ödevleri</b><small style="margin:0">${aktifOdevSay ? `${aktifOdevSay} aktif ödev programa yerleştirildi · Yönet veya yeni ekle` : 'Haftalık dershane ödevini ekle, otomatik bloklara yerleşsin'}</small></div>
-    </button>`;
+    // Hızlı Çift Kısayol: Dershane Ödevleri + Sensei Soru/Özet
+    h += `<div class="ikili">
+      <button class="k" style="display:flex;align-items:center;gap:10px;padding:11px" data-alt="odev">
+        <span class="dugum-rozet" style="background:var(--odev);color:#fff">${simge('odev', '#fff')}</span>
+        <span><b style="display:block;font-family:Outfit,sans-serif">Dershane Ödevi</b><small class="soluk">${aktifOdevSay ? `${aktifOdevSay} aktif ödev` : '+ Yeni ekle'}</small></span>
+      </button>
+      <button class="k" style="display:flex;align-items:center;gap:10px;padding:11px" data-git="sensei">
+        <span class="dugum-rozet" style="background:var(--ai);color:#fff">${simge('sensei', '#fff')}</span>
+        <span><b style="display:block;font-family:Outfit,sans-serif">Gemini Sensei</b><small class="soluk">${Sensei.state.sorular.length} soru · ${Sensei.state.ozetler.length} özet</small></span>
+      </button>
+    </div>`;
 
-    // ÖSYM Başvuru Kritik Kartı
     h += KRITIK.filter(([id, a, b]) => bugun >= a && bugun <= b && (!bittiMi(id) || D.done[id] === bugun))
       .map(([id, , , b, p, l]) => `<section class="k gorev" style="--c:var(--akane)"><div class="bas">${simge('bayrak', '#fff')}<h2><small>Kritik Takvim</small>${b}</h2></div><div class="is ${bittiMi(id) ? 'ok' : ''}"><button class="tik" data-tik="${id}">${kutucuk(bittiMi(id))}</button><div class="ad">Başvuruyu tamamladım<small>${p}</small></div><a href="${l}" target="_blank" rel="noopener">ÖSYM</a></div></section>`).join('');
 
-    // Konu Sonu Doğruluk Sorusu
     const nk = notKonu();
     if (nk) {
       h += `<section class="k" style="border-color:var(--kin)">
@@ -376,17 +440,15 @@
 
     h += blokKart(g) + g.b.map(gorevKart).join('');
 
-    // Soru Defteri Şeridi
     if (!['tyt', 'ayt', 'bitti', 'tatil'].includes(g.tur)) {
       const bek = defterler().filter(([, x]) => x.eski?.g !== bugun).length + cozler().filter(([, x]) => x.coz !== bugun).length;
       const yaz = bugunYazilan();
       h += `<button class="k serit" data-defter="1">
-        <span class="dugum-rozet" style="background:var(--tek);color:#fff;width:46px;height:46px">${simge('soru', '#fff')}</span>
-        <div><b>Soru Defteri</b><small style="margin:0">${bek ? `${bek} soru bugün seni bekliyor · ` : ''}${yaz ? `Bugün ${yaz} yeni soru yazdın` : 'Kitapta takıldığın soruyu kaydet, yarın ve 10 gün sonra tekrar gelsin'}</small></div>
+        <span class="dugum-rozet" style="background:var(--tek);color:#fff;width:44px;height:44px">${simge('soru', '#fff')}</span>
+        <div><b>Kitap Soru Defteri (Sayfa/No)</b><small style="margin:0">${bek ? `${bek} soru bugün seni bekliyor · ` : ''}${yaz ? `Bugün ${yaz} soru yazdın` : 'Fotoğrafsız hızlı sayfa/soru no kaydı (1 ve 10. gün tekrar)'}</small></div>
       </button>`;
     }
 
-    // Alt Aksiyonlar
     if (['dershane', 'serbest', 'pazar', 'deneme', 'son'].includes(g.tur)) {
       h += `<div class="sira">
         ${D.kisa[bugun] ? '' : '<button class="b" data-ek="1">+ Bir blok daha (50 dk)</button>'}
@@ -395,6 +457,265 @@
       </div>`;
     }
     return h;
+  }
+
+  /* ================= SENSEI (GEMINI REHBER KÖPRÜSÜ + FOTOĞRAF KASASI + ÖZETLER) ================= */
+  function senseiEkran() {
+    const keyVar = !!Sensei.apiKeyAl();
+    const aktifSoru = Sensei.state.sorular.find(x => x.id === aktifSoruId) || Sensei.state.sorular[0] || null;
+    if (aktifSoru && !aktifSoruId) aktifSoruId = aktifSoru.id;
+
+    let govde = '';
+
+    if (senseiAlt === 'soru') {
+      govde = `<section class="k" style="display:grid;gap:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <h2>Yeni Soru Fotoğrafı Yükle</h2>
+          <span class="orn">${keyVar ? 'Canlı AI Aktif' : 'Köprü Modu'}</span>
+        </div>
+        <label for="f-sders">Sorunun Dersi
+          <select id="f-sders" data-f="sders">${['amat', 'geo', 'akim', 'afiz', 'abiy', 'mat', 'kim', 'fiz', 'biy', 'tur'].map(s => `<option value="${s}" ${(F.sders || 'amat') === s ? 'selected' : ''}>${DERS[s]}</option>`).join('')}</select>
+        </label>
+        <div class="ikili">
+          <button class="b" type="button" data-fotosec="kamera">${simge('kamera', '#fff', 'width="18" height="18"')} Kamerayla Çek</button>
+          <button class="b a" type="button" data-fotosec="galeri">Galeriden Seç</button>
+        </div>
+        ${!keyVar ? `<p class="soluk">İpucu: Uygulama içinden çıkmadan otomatik sohbet için <b>Rehber.md</b> sekmesinden ücretsiz Gemini API anahtarı girebilir veya aşağıdaki <b>Gemini Uygulamasına Gönder</b> köprüsünü anahtarsız kullanabilirsin.</p>` : ''}
+      </section>`;
+
+      if (aktifSoru) {
+        govde += `<section class="k" style="display:grid;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div><span class="jp-etiket">${DERS[aktifSoru.ders] || aktifSoru.ders} · ${tarih(aktifSoru.tarih)}</span><h2>${es(aktifSoru.konu || 'Soru Analizi')}</h2></div>
+            <span class="orn">${aktifSoru.kutu >= 4 ? 'Garanti 極' : `Tekrar: ${tarih(aktifSoru.sonrakiGun)}`}</span>
+          </div>
+          ${aktifSoru.foto ? `<img src="${aktifSoru.foto}" alt="Soru fotoğrafı" class="foto-kutu ${fotoTam === aktifSoru.id ? 'tam' : ''}" data-fotozoom="${es(aktifSoru.id)}">` : ''}
+
+          ${aktifSoru.kural ? `<div class="ozet-icerik"><b>Takıldığın Yer:</b> ${es(aktifSoru.takilma || '-')} (${es(aktifSoru.sebep || '-')})\n<b>Altın Kural:</b> ${es(aktifSoru.kural)}</div>` : ''}
+
+          ${aktifSoru.mesajlar?.length ? `<div class="sohbet-alan">${aktifSoru.mesajlar.map(m => `<div class="balon ${m.rol}"><span class="kim">${m.rol === 'assistant' ? 'Sensei · Gemini Rehber' : 'Sen'}</span>${es(m.metin)}</div>`).join('')}</div>` : ''}
+
+          ${senseiYukleniyor ? `<div class="balon assistant"><span class="kim">Sensei Düşünüyor...</span>Soruyu ve GeminiRehber.md geçmişini inceliyorum...</div>` : ''}
+
+          ${keyVar ? `
+            ${!aktifSoru.mesajlar?.length && !senseiYukleniyor ? `<div class="sira">
+              <button class="b" data-senseibaslat="sokratik">Sensei İncelesin (Nerede Takıldığımı Sorsun)</button>
+              <button class="b a" data-senseibaslat="coz">Hiç Başlayamadım, Direkt Çöz</button>
+            </div>` : ''}
+            <form id="sensei-chat-form" style="display:grid;gap:8px">
+              <label for="f-schat">${aktifSoru.mesajlar?.length ? 'Sensei\'ye cevabın / takıldığın adım:' : 'Veya takıldığın adımı yazıp gönder:'}
+                <input id="f-schat" data-f="schat" value="${es(F.schat || '')}" placeholder="Ör: Türevi sıfıra eşitledim ama kök tablosunda tıkandım...">
+              </label>
+              <div class="sira">
+                <button class="b" type="submit" ${senseiYukleniyor ? 'disabled' : ''}>Sensei'ye Gönder</button>
+                ${aktifSoru.mesajlar?.length && !aktifSoru.cozum ? `<button class="b a" type="button" data-senseibaslat="coz" ${senseiYukleniyor ? 'disabled' : ''}>Tam Çözümü & Kuralı Kaydet</button>` : ''}
+              </div>
+            </form>
+          ` : ''}
+
+          <div class="sira">
+            <button class="b a" type="button" data-kopru="${es(aktifSoru.id)}">Gemini Uygulamasına Gönder (Köprü)</button>
+          </div>
+
+          <details>
+            <summary><span>Notu / Çözümü Elle Düzenle veya Yapıştır</span><span class="orn">Düzenle</span></summary>
+            <form id="manuel-soru-form" style="display:grid;gap:8px;margin-top:8px">
+              <input data-f="mkonu" value="${es(F.mkonu ?? aktifSoru.konu)}" placeholder="Konu adı (ör: Türev Ekstremum)">
+              <input data-f="mtakilma" value="${es(F.mtakilma ?? aktifSoru.takilma)}" placeholder="Nerede takıldım?">
+              <input data-f="mkural" value="${es(F.mkural ?? aktifSoru.kural)}" placeholder="Öğrendiğim altın kural">
+              <textarea data-f="mcozum" rows="3" placeholder="Çözüm adımları veya Gemini'den kopyaladığın çözüm...">${es(F.mcozum ?? aktifSoru.cozum)}</textarea>
+              <button class="b" type="submit">Kaydet ve GeminiRehber.md'ye İşle</button>
+            </form>
+          </details>
+        </section>`;
+      }
+    } else if (senseiAlt === 'ozet') {
+      govde = `<section class="k" style="display:grid;gap:10px">
+        <h2>Formül & Konu Özeti İste</h2>
+        <p class="soluk">Kaydedilen her özet 1, 3, 7, 14 ve 30 gün aralıklarla Bugün ekranında karşına çıkar; okuyup geçersin.</p>
+        <form id="ozet-uret-form" style="display:grid;gap:8px">
+          <label for="f-oders">Ders
+            <select id="f-oders" data-f="oders">${['amat', 'geo', 'akim', 'afiz', 'abiy', 'kim', 'mat', 'fiz', 'biy', 'tur'].map(s => `<option value="${s}" ${(F.oders || 'akim') === s ? 'selected' : ''}>${DERS[s]}</option>`).join('')}</select>
+          </label>
+          <label for="f-oistek">İstediğin Formül veya Konu Özeti
+            <input id="f-oistek" data-f="oistek" value="${es(F.oistek || '')}" placeholder="Ör: Gazlar formülleri ve gerçek gaz sapmaları">
+          </label>
+          <div class="sira">
+            ${keyVar ? `<button class="b" type="submit" ${senseiYukleniyor ? 'disabled' : ''}>${senseiYukleniyor ? 'Sensei Yazıyor...' : 'Sensei Özeti Çıkarsın & Kaydetsin'}</button>` : ''}
+            <button class="b a" type="button" data-ozetkopru="1">Gemini Uygulamasında Sor</button>
+          </div>
+        </form>
+        <details>
+          <summary><span>Kendin veya Kopyaladığın Özeti Karta Ekle</span><span class="orn">+ Manuel</span></summary>
+          <form id="manuel-ozet-form" style="display:grid;gap:8px;margin-top:8px">
+            <input data-f="mobas" value="${es(F.mobas || '')}" placeholder="Kart Başlığı (ör: Trigonometri Yarım Açı Formülleri)">
+            <textarea data-f="moic" rows="4" placeholder="Formüller veya maddeli özet...">${es(F.moic || '')}</textarea>
+            <button class="b" type="submit">Özet Kartı Olarak Kaydet</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="k">
+        <h2>Kayıtlı Formül & Özet Kartları (${Sensei.state.ozetler.length})</h2>
+        ${Sensei.state.ozetler.length ? Sensei.state.ozetler.map(o => `<details>
+          <summary><span>${es(o.baslik)} <small class="soluk">(${DERS[o.ders] || o.ders})</small></span><span class="orn">${o.kutu >= 5 ? '極' : tarih(o.sonrakiGun)}</span></summary>
+          <div class="ozet-icerik">${es(o.icerik)}</div>
+          <div class="alt"><button class="b yesil" data-ozetok="${es(o.id)}">Tekrar Okudum ✓</button><button class="b a" data-ozetsil="${es(o.id)}">Sil</button></div>
+        </details>`).join('') : '<p class="soluk" style="margin-top:6px">Henüz kaydedilmiş formül veya konu özeti kartı yok.</p>'}
+      </section>`;
+    } else if (senseiAlt === 'kasa') {
+      const liste = Sensei.state.sorular;
+      govde = `<section class="k">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <h2>Fotoğraflı Soru Kasası (${liste.length})</h2>
+          <button class="b a" style="min-height:36px;padding:4px 10px" data-senseizip="1">${simge('klasor', 'currentColor', 'width="15" height="15"')} ZIP İndir</button>
+        </div>
+        ${liste.length ? `<div class="foto-izgara">${liste.map(s => `<div class="foto-kart">
+          ${s.foto ? `<img src="${s.foto}" alt="${es(s.konu || 'Soru')}">` : ''}
+          <div class="bilgi">
+            <b>${es(s.konu || DERS[s.ders] || 'Soru')}</b>
+            <span class="soluk">${tarih(s.tarih)} · ${s.kutu >= 4 ? 'Garanti 極' : `Tekrar: ${tarih(s.sonrakiGun)}`}</span>
+            <div class="ikili" style="margin-top:4px">
+              <button class="b a" style="min-height:34px;font-size:12px;padding:4px" data-soruac="${es(s.id)}">Aç / Çöz</button>
+              <button class="b a" style="min-height:34px;font-size:12px;padding:4px" data-fotosil="${es(s.id)}">Sil</button>
+            </div>
+          </div>
+        </div>`).join('')}</div>` : '<p class="soluk">Henüz çekilmiş soru fotoğrafı yok. "Soru Sor" bölümünden ilk fotoğrafını yükle!</p>'}
+      </section>`;
+    } else {
+      // rehber: GeminiRehber.md + Klasör/ZIP Kayıt + API Bağlantısı
+      govde = `<section class="k" style="display:grid;gap:10px">
+        <span class="jp-etiket">接続 · Gemini Bağlantı Köprüsü</span>
+        <h2>Ücretsiz Gemini API Anahtarı (İsteğe Bağlı)</h2>
+        <p class="soluk"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com/apikey)</a> adresinden ücretsiz anahtar alıp yapıştırırsan Sensei uygulama içinde doğrudan fotoğrafları analiz eder ve <code>GeminiRehber.md</code> dosyasını otomatik günceller. Anahtar <b>yalnızca bu telefonda</b> saklanır, GitHub'a gitmez.</p>
+        <div class="ikili dar" style="grid-template-columns:minmax(0,1fr) auto">
+          <input id="g-apikey" type="password" value="${es(Sensei.apiKeyAl())}" placeholder="AIzaSy... anahtarını buraya yapıştır">
+          <button class="b" type="button" data-keykaydet="1">Kaydet</button>
+        </div>
+      </section>
+
+      <section class="k" style="display:grid;gap:10px">
+        <span class="jp-etiket">保存 · Klasör & Fotoğraf Arşivi</span>
+        <h2>Fotoğrafları ve Rehber.md'yi Klasöre Kaydet</h2>
+        <p class="soluk">Tüm soru fotoğrafların (<code>sorular/*.jpg</code>), çözümlerin, formül özetlerin ve <code>GeminiRehber.md</code> gerçek bir klasör paketi olarak telefonuna kaydedilir.</p>
+        <div class="sira">
+          ${window.showDirectoryPicker ? `<button class="b" type="button" data-senseiklasor="1">${simge('klasor', '#fff', 'width="16" height="16"')} Doğrudan Klasöre Yaz</button>` : ''}
+          <button class="b ${window.showDirectoryPicker ? 'a' : ''}" type="button" data-senseizip="1">${simge('klasor', 'currentColor', 'width="16" height="16"')} Klasör Paketi (.zip) İndir</button>
+          <button class="b a" type="button" data-mdindir="1">Sadece GeminiRehber.md İndir</button>
+        </div>
+        <button class="b a" type="button" data-paketyukle="1">Klasör Paketinden (.zip / .json) Geri Yükle</button>
+      </section>
+
+      <section class="k" style="display:grid;gap:8px">
+        <h2>Canlı GeminiRehber.md Hafızası</h2>
+        <p class="soluk">Sensei her soru analizinde takıldığın noktaları ve kuralları buraya işler. Dilersen elle de düzenleyebilirsin:</p>
+        <textarea id="rehber-md-alan" rows="12">${es(Sensei.state.rehberMd)}</textarea>
+        <button class="b" type="button" data-mdkaydet="1">GeminiRehber.md Değişikliklerini Kaydet</button>
+      </section>`;
+    }
+
+    return `<div class="ust">
+      <span class="jp-etiket">師匠 · Gemini Rehber & Hafıza Kasası</span>
+      <h1>Sensei</h1>
+      <p>Soru fotoğrafını çek; Sensei önce nerede takıldığını sorsun, çözümü anlatıp <code>GeminiRehber.md</code>'ye işlesin ve ileride tekrar karşına çıkarsın.</p>
+    </div>
+    <div class="dort-sekme">
+      ${[['soru', 'Soru Sor'], ['ozet', 'Özet/Formül'], ['kasa', `Kasa (${Sensei.state.sorular.length})`], ['rehber', 'Rehber.md']].map(([k, a]) => `<button class="b ${senseiAlt === k ? 'on' : 'a'}" data-salt="${k}">${a}</button>`).join('')}
+    </div>
+    ${govde}`;
+  }
+
+  /* ================= AKILLI HAFTALIK & HAFTA SONU ALARM MERKEZİ ================= */
+  function alarmEkran() {
+    const cfg = AlarmMerkezi.al(), a = ayar();
+    const gunSirasi = [6, 0, 5, 1, 2, 3, 4]; // Önce Hafta Sonu (Cumartesi, Pazar), sonra Cuma ve Hafta içi!
+    const bildirimDurum = ('Notification' in window) ? Notification.permission : 'yok';
+
+    return `<div class="ust">
+      <div><button class="b a" data-git="bugun">← Bugüne dön</button></div>
+      <span class="jp-etiket">目覚まし · Otomatik Ders & Hafta Sonu Alarmları</span>
+      <h1>Alarm Merkezi</h1>
+      <p>Ders ve kütüphane başlangıç saatlerine göre otomatik kurulur. Her günü tek tek açıp kapatabilir veya saatini özelleştirebilirsin.</p>
+    </div>
+
+    <section class="k" style="display:grid;gap:10px">
+      <div class="alarm-ust">
+        <div><h2>Ana Alarm Sistemi</h2><p class="soluk">${cfg.acik ? 'Uygulama içi sesli ve titreşimli uyarılar aktif' : 'Tüm alarmlar duraklatıldı'}</p></div>
+        <button class="salter ${cfg.acik ? 'acik' : 'kapali'}" data-alarmmaster="1">${cfg.acik ? 'AÇIK' : 'KAPALI'}</button>
+      </div>
+      <div class="ikili">
+        <label for="al-ses">Alarm Sesi
+          <select id="al-ses">
+            ${[['can', '梵鐘 Japon Tapınak Çanı'], ['dijital', 'Dijital Çalar Saat'], ['melodi', 'Sakura Melodisi'], ['sessiz', 'Sadece Titreşim']].map(([k, ad]) => `<option value="${k}" ${cfg.ses === k ? 'selected' : ''}>${ad}</option>`).join('')}
+          </select>
+        </label>
+        <label for="al-haz">Hafta Sonu Hazırlık Payı
+          <select id="al-haz">
+            ${[[15, '15 dk önce'], [30, '30 dk önce'], [45, '45 dk önce'], [60, '60 dk önce']].map(([dk, ad]) => `<option value="${dk}" ${(+cfg.hazirlikFark || 45) === dk ? 'selected' : ''}>${ad}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <div class="sira">
+        <button class="b a" type="button" data-alarmtest="1">Sesi Test Et</button>
+        ${bildirimDurum !== 'granted' ? `<button class="b a" type="button" data-alarmizin="1">Bildirim İzni Ver</button>` : `<span class="hap">✓ Bildirimler Açık</span>`}
+        <button class="b a" type="button" data-alarmsifirla="1">Saatleri Otomatiğe Sıfırla</button>
+      </div>
+    </section>
+
+    <section class="k" style="display:grid;gap:8px;border-color:var(--akane)">
+      <span class="jp-etiket">ロック画面対応 · Ekran Kilitliyken Çalma Köprüsü</span>
+      <h2>Telefonun Kendi Saat / Takvimine Aktar</h2>
+      <p class="soluk">Telefon kilitli ve tarayıcı tamamen kapalıyken bile sabah seni uyandırması için aktif alarmları tek dokunuşla Android sistem hatırlatıcılarına aktar:</p>
+      <div class="sira">
+        <button class="b" type="button" data-alarmics="haftasonu">Hafta Sonu Alarmlarını Telefona Kur (.ics)</button>
+        <button class="b a" type="button" data-alarmics="hepsi">Tüm Haftayı Telefona Kur (.ics)</button>
+      </div>
+    </section>
+
+    <div class="ust"><h2>Güne Özel Aç / Kapa ve Saat Özelleştir</h2><p>Cumartesi ve Pazar hafta sonu kütüphane düzeni için vurgulanmıştır.</p></div>
+    ${gunSirasi.map(gNo => {
+      const gd = cfg.gunler[gNo] || { aktif: false };
+      const hs = gNo === 6 || gNo === 0;
+      const hesaplanan = AlarmMerkezi.gunAlarmlari(gNo, a);
+      return `<section class="alarm-gun ${hs ? 'haftasonu' : ''} ${gd.aktif ? '' : 'kapali'}">
+        <div class="alarm-ust">
+          <div>
+            ${hs ? '<span class="jp-etiket">週末 · Hafta Sonu</span>' : ''}
+            <h3>${GUN[gNo]} <small class="soluk" style="font-weight:400">· ${es(gd.etiket || '')}</small></h3>
+          </div>
+          <button class="salter ${gd.aktif ? 'acik' : 'kapali'}" data-agun="${gNo}">${gd.aktif ? 'Açık' : 'Kapalı'}</button>
+        </div>
+        <div class="hap-sira">
+          ${hesaplanan.length ? hesaplanan.map(al => `<span class="hap">${simge('zil', 'var(--akane)', 'width="13" height="13"')} ${al.saat} · ${es(al.tur === 'hazirlik' ? 'Hazırlık' : 'Ders Başlangıç')}</span>`).join('') : '<span class="soluk">Bu gün için aktif saat yok</span>'}
+        </div>
+        <div class="uclu">
+          <button class="b ${gd.hazirlik ? 'on' : 'a'}" style="min-height:38px;font-size:12.5px" data-ahaz="${gNo}">Hazırlık ${gd.hazirlik ? '✓' : '✕'}</button>
+          <button class="b ${gd.ders ? 'on' : 'a'}" style="min-height:38px;font-size:12.5px" data-aders="${gNo}">Başlangıç ${gd.ders ? '✓' : '✕'}</button>
+          <label style="font-size:11.5px">Özel Saat (${gd.ozelSaat ? 'Özel' : 'Oto'})
+            <input type="time" data-aozelsaat="${gNo}" value="${es(gd.ozelSaat || '')}" style="min-height:38px;padding:4px 6px">
+          </label>
+        </div>
+      </section>`;
+    }).join('')}
+
+    <section class="k" style="display:grid;gap:10px">
+      <h2>+ Özel Ek Alarm Ekle</h2>
+      <form id="ozel-alarm-form" style="display:grid;gap:8px">
+        <div class="ikili dar">
+          <label for="oa-saat">Saat<input id="oa-saat" type="time" value="${es(F.oasaat || '21:00')}"></label>
+          <label for="oa-etiket">Alarm Başlığı<input id="oa-etiket" data-f="oaetiket" value="${es(F.oaetiket || '')}" placeholder="Ör: Soru Defteri & Özet Tekrarı"></label>
+        </div>
+        <div class="hap-sira">
+          ${[1, 2, 3, 4, 5, 6, 0].map(g => `<button type="button" class="b ${ozelAlarmGunSec.includes(g) ? 'on' : 'a'}" style="min-height:34px;padding:4px 9px;font-size:12px" data-oagun="${g}">${KISA[g]}</button>`).join('')}
+        </div>
+        <button class="b" type="submit">+ Özel Alarmı Ekle</button>
+      </form>
+      ${cfg.ozelAlarmlar.length ? cfg.ozelAlarmlar.map(oz => `<div class="is" style="grid-template-columns:minmax(0,1fr) auto auto">
+        <div class="ad"><b>${es(oz.saat)}</b> · ${es(oz.etiket)}<small>${oz.gunler.map(g => KISA[g]).join(', ')}</small></div>
+        <button class="ac" data-oatoggle="${es(oz.id)}">${oz.aktif ? 'Açık' : 'Kapalı'}</button>
+        <button class="ac" data-oasil="${es(oz.id)}">Sil</button>
+      </div>`).join('') : ''}
+    </section>`;
   }
 
   /* ================= DERSHANE ÖDEVLERİ EKRANI ================= */
@@ -419,7 +740,6 @@
       <h1>Haftalık Ödevler</h1>
       <p>Eklediğin ödevler teslim gününe göre otomatik olarak çalışma bloklarının en başına yerleşir ve puan verir.</p>
     </div>
-
     <form class="k" id="odevform" style="display:grid;gap:10px">
       <h2>Yeni Ödev Ekle</h2>
       <div class="ikili">
@@ -434,24 +754,18 @@
         <select id="f-okay" data-f="okay">${KAYNAK_LISTE.map(k => `<option ${F.okay === k ? 'selected' : ''}>${es(k)}</option>`).join('')}</select>
       </label>
       <div class="ikili">
-        <label for="f-obas">Konu / Test Aralığı
-          <input id="f-obas" data-f="obas" value="${es(F.obas || '')}" placeholder="Ör: Türev Test 1-5" maxlength="60">
-        </label>
-        <label for="f-oson">Teslim Günü
-          <input id="f-oson" data-f="oson" type="date" value="${F.oson || varsayilanSon}" min="${bugun}">
-        </label>
+        <label for="f-obas">Konu / Test Aralığı<input id="f-obas" data-f="obas" value="${es(F.obas || '')}" placeholder="Ör: Türev Test 1-5" maxlength="60"></label>
+        <label for="f-oson">Teslim Günü<input id="f-oson" data-f="oson" type="date" value="${F.oson || varsayilanSon}" min="${bugun}"></label>
       </div>
       <p id="nethata" role="alert"></p>
       <button class="b" type="submit">+ Ödevi Programa Yerleştir</button>
     </form>
-
     <section class="k" style="display:grid;gap:8px">
       <h2>Toplu Ödev Yapıştır</h2>
-      <p class="soluk">Her satıra <code>Ders | Konu ve Kitap | Dakika</code> yazabilir veya dershane listesini yapıştırabilirsin (Ör: <code>AYT Mat | Orijinal Türev Test 1-4 | 60</code>):</p>
+      <p class="soluk">Her satıra <code>Ders | Konu ve Kitap | Dakika</code> yazabilirsin:</p>
       <textarea id="topluodev" rows="3" placeholder="AYT Mat | Orijinal Türev Test 1-4 | 60&#10;AYT Kimya | Orbital Gazlar Test 1-3 | 45"></textarea>
       <button class="b a" data-topluodev="1">Satırları Topluca Ekle</button>
     </section>
-
     <section class="k">
       <h2>Ödev Listesi (${liste.length})</h2>
       ${liste.length ? liste.map(o => {
@@ -479,7 +793,7 @@
     return 'amat';
   }
 
-  /* ================= SORU DEFTERİ ================= */
+  /* ================= KİTAP SORU DEFTERİ ================= */
   const defterHepsi = () => Object.entries(D.analiz).filter(([, x]) => x && x.d);
   const defterAcik = () => defterHepsi().filter(([, x]) => defterGun(x));
   const bugunYazilan = () => defterHepsi().filter(([, x]) => x.yaz === bugun).length;
@@ -490,14 +804,9 @@
   function defterAc(u) {
     sekme = 'bugun'; alt = 'defter'; A.adim = 0;
     const birim = BIRIM[u];
-    F = {
-      dkit: birim ? birim.b.split('+')[0].trim() : KAYNAK_LISTE[0],
-      dkon: u || 'am-turev1',
-      dsay: '', dsor: ''
-    };
+    F = { dkit: birim ? birim.b.split('+')[0].trim() : KAYNAK_LISTE[0], dkon: u || 'am-turev1', dsay: '', dsor: '' };
     titre(10); ciz(); scrollTo(0, 0);
   }
-
   function defterSonuc(x) {
     return x.f > 2 ? '3 kez olmadı: bu soru değil konu eksiği, konuya dön.'
       : x.k >= 2 ? 'Garanti mührü aldı (極)! Bir daha gelmez.'
@@ -509,65 +818,41 @@
     const l = defterler(), c = cozler();
     const kal = l.filter(([, x]) => x.eski?.g !== bugun).length + c.filter(([, x]) => x.coz !== bugun).length;
     const acik = defterAcik(), eksik = defterHepsi().filter(([, x]) => x.f > 2), blk = defterBlok();
-
     return `<div class="ust">
       <div><button class="b a" data-git="bugun">← Bugüne dön</button></div>
       <span class="jp-etiket">弱点帳 · 1 ve 10 Gün Aralıklı Soru Defteri</span>
       <h1>Soru Defteri</h1>
-      <p>${l.length + c.length ? (kal ? `Bugün yeniden deneyeceğin ${kal} soru var (çözüme bakmadan dene).` : 'Bugünün defter soruları tamamlandı!') : 'Bugün bekleyen soru yok. Aşağıdan yeni soru kaydedebilirsin.'}</p>
+      <p>${l.length + c.length ? (kal ? `Bugün yeniden deneyeceğin ${kal} soru var.` : 'Bugünün defter soruları tamamlandı!') : 'Fotoğraflı sorular için Sensei sekmesini, hızlı sayfa/soru no kaydı için aşağıdaki formu kullanabilirsin.'}</p>
     </div>
-
     ${c.map(([id, x]) => {
       const v = x.coz === bugun, o = v && x.kutu > 0;
       return `<section class="k ${v ? 'burada' : ''}"><h3>${es(denemeAd(x.dn))} · ${testler(x.dn).find(t => t[0] === x.t)?.[1]} Soru ${x.no}</h3><p class="soluk">${es(BIRIM[x.u]?.n || x.u)}</p><div class="ikili" style="margin-top:8px"><button class="b ${o ? 'on' : ''}" data-dcoz="${es(id)}|1">Çözdüm</button><button class="b ${v && !o ? 'on' : 'a'}" data-dcoz="${es(id)}|0">Çözemedim</button></div></section>`;
     }).join('')}
-
     ${l.map(([id, x]) => {
       const cv = x.eski?.g === bugun, o = cv && x.k > 0;
       return `<section class="k ${cv ? 'burada' : ''}"><h3>${es(x.kit)} · Sayfa ${es(x.sf)}, Soru ${es(x.no)}</h3><p class="soluk">${es(BIRIM[x.u]?.n || x.u)}</p><div class="ikili" style="margin-top:8px"><button class="b ${o ? 'on' : ''}" data-yapti="${es(id)}">Yaptım</button><button class="b ${cv && !o ? 'on' : 'a'}" data-yapamadi="${es(id)}">Yapamadım</button></div>${cv ? `<p class="soluk" style="margin-top:6px">${defterSonuc(x)}</p>` : ''}</section>`;
     }).join('')}
-
     ${l.length + c.length && !kal && blk && !bittiMi(blk.id) ? `<button class="b yesil" data-bitir="${es(blk.id)}">Defter bloğunu bitir ve tikle</button>` : ''}
-
     <form class="k" id="defterform" style="display:grid;gap:10px">
-      <h2>Yapamadığın Soruyu Kaydet</h2>
-      <label for="f-dkit">Kitap
-        <select id="f-dkit" data-f="dkit">${KAYNAK_LISTE.map(k => `<option ${F.dkit === k ? 'selected' : ''}>${es(k)}</option>`).join('')}<option value="+" ${F.dkit === '+' ? 'selected' : ''}>+ Başka Kitap Yaz</option></select>
-      </label>
+      <h2>Sayfa & Soru No Kaydet</h2>
+      <label for="f-dkit">Kitap<select id="f-dkit" data-f="dkit">${KAYNAK_LISTE.map(k => `<option ${F.dkit === k ? 'selected' : ''}>${es(k)}</option>`).join('')}<option value="+" ${F.dkit === '+' ? 'selected' : ''}>+ Başka Kitap Yaz</option></select></label>
       ${F.dkit === '+' ? `<label for="f-dyeni">Kitap Adı<input id="f-dyeni" data-f="dyeni" value="${es(F.dyeni || '')}" maxlength="36"></label>` : ''}
-      <label for="f-dkon">Konu
-        <select id="f-dkon" data-f="dkon">${['amat', 'geo', 'akim', 'afiz', 'mat', 'kim', 'fiz'].map(s => `<optgroup label="${DERS[s]}">${UNITS.filter(u => u.s === s).map(u => `<option value="${u.id}" ${F.dkon === u.id ? 'selected' : ''}>${es(u.n)}</option>`).join('')}</optgroup>`).join('')}</select>
-      </label>
+      <label for="f-dkon">Konu<select id="f-dkon" data-f="dkon">${['amat', 'geo', 'akim', 'afiz', 'mat', 'kim', 'fiz'].map(s => `<optgroup label="${DERS[s]}">${UNITS.filter(u => u.s === s).map(u => `<option value="${u.id}" ${F.dkon === u.id ? 'selected' : ''}>${es(u.n)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <div class="ikili">
         <label for="f-dsay">Sayfa<input id="f-dsay" data-f="dsay" inputmode="numeric" value="${es(F.dsay || '')}" maxlength="5"></label>
-        <label for="f-dsor">Soru No (virgüllü olabilir)<input id="f-dsor" data-f="dsor" value="${es(F.dsor || '')}" placeholder="4, 9" maxlength="20"></label>
+        <label for="f-dsor">Soru No<input id="f-dsor" data-f="dsor" value="${es(F.dsor || '')}" placeholder="4, 9" maxlength="20"></label>
       </div>
       <p id="nethata" role="alert"></p>
       <button class="b" type="submit">Deftere Ekle (Yarın + 10. Gün)</button>
     </form>
-
     ${eksik.length ? `<section class="k"><h2>3 Kez Olmayanlar (Konuya Dön)</h2>${eksik.map(([id, x]) => `<div class="is iki"><div class="ad">${es(BIRIM[x.u]?.n || x.u)}<small>${es(x.kit)} s.${es(x.sf)} #${es(x.no)}</small></div><button class="ac" data-qsil="${es(id)}">Sil</button></div>`).join('')}</section>` : ''}
     ${acik.length ? `<section class="k"><details><summary><span>Defterdeki aktif sorular</span><span class="orn">${acik.length}</span></summary>${acik.map(([id, x]) => `<div class="is iki"><div class="ad">${es(x.kit)} s.${es(x.sf)} #${es(x.no)}<small>${es(BIRIM[x.u]?.n || x.u)} · ${tarih(defterGun(x))}</small></div><button class="ac" data-qsil="${es(id)}">Sil</button></div>`).join('')}</details></section>` : ''}`;
   }
 
-  /* ================= HARİTA & HAFTALAR ================= */
-  let gorunum = 'yol', yolKonum = null;
+  /* ================= DERSLER & YOL HARİTASI BİRLEŞİK SEKME ================= */
+  let yolKonum = null;
   try { yolKonum = JSON.parse(localStorage.getItem(KEY + 'yol')); } catch {}
   const yolDurum = () => duraklar(UNITS, durum().done, P, bugun, D.olcum);
-
-  function haritaEkran() {
-    const y = yolDurum(), yol = gorunum === 'yol';
-    return `<div class="ust">
-      <span class="jp-etiket">合格への道 · Fuji / TJÜ Zirve Yolu</span>
-      <h1>Yol Haritası</h1>
-      <p>${y.n}/${y.l.length} durak geçildi. Her tik seni TJÜ zirvesine yaklaştırır.</p>
-    </div>
-    <div class="seg">
-      <button class="b ${yol ? 'on' : 'a'}" data-gor="yol">Zirve Patikası</button>
-      <button class="b ${!yol ? 'on' : 'a'}" data-gor="hafta">Haftalık Takvim</button>
-    </div>
-    ${yol ? yolEkran(y) : haftaEkran()}`;
-  }
 
   function yolEkran(y) {
     const n = y.l.length, H = yolBoy(n);
@@ -614,8 +899,19 @@
     }).join('')}</div>`;
   }
 
-  /* ================= DERSLER & HIZLI KONU İŞARETLEME ================= */
   function dersEkran() {
+    const ustSecici = `<div class="uclu">
+      ${[['konu', 'Konular'], ['yol', 'Zirve Yolu'], ['hafta', 'Takvim']].map(([k, a]) => `<button class="b ${dersMod === k ? 'on' : 'a'}" data-dmod="${k}">${a}</button>`).join('')}
+    </div>`;
+
+    if (dersMod === 'yol') {
+      const y = yolDurum();
+      return `<div class="ust"><span class="jp-etiket">合格への道 · Fuji / TJÜ Zirve Yolu</span><h1>Zirve Patikası</h1><p>${y.n}/${y.l.length} durak geçildi.</p></div>${ustSecici}${yolEkran(y)}`;
+    }
+    if (dersMod === 'hafta') {
+      return `<div class="ust"><span class="jp-etiket">日程 · Sınava Kadar Haftalar</span><h1>Haftalık Program</h1></div>${ustSecici}${haftaEkran()}`;
+    }
+
     const gruplar = dersFiltre === 'ayt'
       ? ['amat', 'geo', 'akim', 'afiz', 'abiy']
       : dersFiltre === 'tyt'
@@ -624,11 +920,12 @@
 
     return `<div class="ust">
       <span class="jp-etiket">修行目録 · Konular & Kaynakların</span>
-      <h1>Dersler</h1>
-      <p>Zaten bildiğin konuları <b>"Bu konuyu bitirdim"</b> ile işaretle; puanı şişirmez ama programı senin gerçek eksiğine göre daraltır.</p>
+      <h1>Dersler & Harita</h1>
+      <p>Zaten bildiğin konuları <b>"Bu konuyu zaten bitirdim"</b> ile işaretle; program gerçek eksiğine odaklanır.</p>
     </div>
+    ${ustSecici}
     <div class="uclu">
-      ${[['hepsi', 'Tümü'], ['ayt', 'AYT + Geo'], ['tyt', 'TYT']].map(([k, a]) => `<button class="b ${dersFiltre === k ? 'on' : 'a'}" data-dfiltre="${k}">${a}</button>`).join('')}
+      ${[['hepsi', 'Tüm Dersler'], ['ayt', 'AYT + Geo'], ['tyt', 'TYT']].map(([k, a]) => `<button class="b ${dersFiltre === k ? 'on' : 'a'}" style="min-height:38px;font-size:13px" data-dfiltre="${k}">${a}</button>`).join('')}
     </div>` + gruplar.map(s => {
       const l = ISLER[s] || [];
       const b = l.filter(i => bittiMi(i.id)).reduce((t, i) => t + i.dk, 0), top = Math.max(1, l.reduce((a, i) => a + i.dk, 0));
@@ -674,7 +971,7 @@
 
   const SEBEP = {
     bilgi: ['Bilgi / Konu Eksiği', 'Formülü veya kavramı bilmiyordum', 'Konunun o alt başlığını YouTube\'dan 1.5x tekrar et, hemen üstüne 15 soru çöz.'],
-    kurma: ['Denklem / Yorum Kuramadım', 'Konuyu biliyorum ama soruya dökemedim', 'Çözüm videosunun sadece ilk ipucuna bakıp durdur, gerisini kendin getir.'],
+    kurma: ['Denklem / Yorum Kuramadım', 'Konuyu biliyorum ama soruya dökemedim', 'Sorunun fotoğrafını Sensei\'ye at, ilk ipucunu alıp gerisini kendin getir.'],
     islem: ['İşlem Hatası', 'Yol doğruydu, dört işlemde gitti', 'İşlemleri sıkıştırma; eksi işaretini ve birimleri daire içine al.'],
     dikkat: ['Okuma / Dikkat Hatası', '"Değildir / kesinlikle" kökünü kaçırdım', 'Şıklara inmeden önce soru kökündeki koşulun altını çiz.'],
     sure: ['Süre Yetmedi', 'Kör turda süresiz bakınca çözdüm', 'Turlama: 90 saniyede ilerlemeyen soruya işaret koyup geç.']
@@ -792,16 +1089,16 @@
       <button class="b" data-adim="1">4 Adımlı Deneme Analizi</button>
       <button class="b a" data-adim="2" data-tek="1">Sadece Net Gir</button>
     </div>
-    ${topKasa ? `<button class="k serit" data-kasa="1"><span class="dugum-rozet" style="background:var(--akane);color:#fff">${simge('kilit', '#fff')}</span><div><b>Soru Kasası</b><small style="margin:0">${bk ? `${bk} soru bugün tekrar bekliyor` : 'Bugün bekleyen yok'} · Toplam ${topKasa} soru</small></div></button>` : ''}
+    ${topKasa ? `<button class="k serit" data-kasa="1"><span class="dugum-rozet" style="background:var(--akane);color:#fff">${simge('kilit', '#fff')}</span><div><b>Deneme Soru Kasası</b><small style="margin:0">${bk ? `${bk} soru bugün tekrar bekliyor` : 'Bugün bekleyen yok'} · Toplam ${topKasa} soru</small></div></button>` : ''}
     ${r.n ? receteKart(r, 'Son 4 Deneme Ortak Reçeten', 'Tek yanlışa değil, tekrarlayan kayıplara odaklan:') : ''}
     ${tablo(true)}${tablo(false)}`;
   }
 
-  /* ================= HEDEF (TJÜ & B PLANI), RANK, GELİŞİM, AYARLAR ================= */
+  /* ================= HEDEF, RANK, GELİŞİM, ALARM VE AYARLAR ================= */
   function hesapla() {
     const o = $('#sonuc');
     if (!o) return;
-    const t = Number(String(F.ht ?? '82').replace(',', '.')), a = Number(String(F.ha ?? '58').replace(',', '.'));
+    const t = Number(String(F.ht ?? '84').replace(',', '.')), a = Number(String(F.ha ?? '64').replace(',', '.'));
     if (!(t >= 0 && t <= 120 && a >= 0 && a <= 80)) { o.innerHTML = '<p class="soluk">TYT 0-120, AYT 0-80 arasında olmalı.</p>'; return; }
     const s = Math.round(siraTahmin(t, a) * obpKat());
     const yakin = PROGRAM.filter(x => x[0] >= s * 0.88).slice(0, 4);
@@ -827,15 +1124,12 @@
       ${TJU_HEDEFLER.map(t => `<button class="b ${t.id === hdf.id ? 'on' : 'a'}" style="justify-content:space-between" data-hedefsec="${t.id}">
         <span>${es(t.ad)}</span><span>${t.sira.toLocaleString('tr')} (~${t.tyt}T / ${t.ayt}A)</span>
       </button>`).join('')}
-      <p class="soluk">Not: TJÜ ilk lisans öğrencilerini 2026 YKS ile aldı (20'şer kontenjan). TYT netin (75-83) hedefe çok yakın; <b>AYT'yi 35 bandından 64-67 bandına çekmek</b> seni doğrudan içeri sokar.</p>
     </section>
-
     <section class="k" style="display:grid;gap:8px">
       <h2>Bu Tempoyla Yetişir mi?</h2>
       <div><b>Zümrüt Kalkan (%80 haftalık hedef) temposunda:</b><p class="soluk">${tZumrut.yazi}</p><p class="yorum y${tZumrut.y[0]}">${tZumrut.y[1]}</p></div>
       <div style="margin-top:6px"><b>Tam İsabet (%100 haftalık hedef) temposunda:</b><p class="soluk">${tTam.yazi}</p><p class="yorum y${tTam.y[0]}">${tTam.y[1]}</p></div>
     </section>
-
     <section class="k">
       <h2>Net → Sıra Simülatörü</h2>
       <div class="uclu" style="margin-top:8px">
@@ -845,11 +1139,9 @@
       </div>
       <div id="sonuc"></div>
     </section>
-
     <section class="k">
       <h2>İstanbul & Ankara Mühendislik Tablosu</h2>
-      <p class="soluk" style="margin-bottom:8px">2025-2026 YKS son yerleşen sıra ve yaklaşık TYT/AYT netleri:</p>
-      <div class="uclu" style="margin-bottom:8px">
+      <div class="uclu" style="margin:8px 0">
         ${[['hepsi', 'Tümü'], ['ankara', 'Ankara'], ['istanbul', 'İstanbul']].map(([k, a]) => `<button class="b ${sehirFiltre === k ? 'on' : 'a'}" data-sfiltre="${k}">${a}</button>`).join('')}
       </div>
       ${bPlani.map(progSatir).join('')}
@@ -878,13 +1170,12 @@
     };
     const ks = UNITS.map(u => [u, konuDurum(u)]);
     const r = rapor(UNITS, D.olcum, D.done, bugun);
-
     return geri('Gelişim & Hafıza Aşamaları', 'Kütüphane disiplinin ve konuların hafızadaki yeri.') + `
     <section class="k">
       <span class="jp-etiket">習慣 · Kütüphane & Masa Zinciri</span>
       <h2>${kg} aktif çalışma günü mühürlendi</h2>
       <div style="margin:8px 0">${cubuk(Math.min(1, kg / 60), 15, 'var(--take)')}</div>
-      <p class="soluk">${kg < 14 ? 'İlk 14 gün en çok irade isteyen ısınma evresidir; kütüphaneye gitmeyi pazarlık konusu yapma.' : kg < 35 ? 'Rutin oturmaya başladı; masaya geçince odak süren kısalır.' : 'Otomatik disiplin evresindesin!'}</p>
+      <p class="soluk">Sensei Kasasında <b>${Sensei.state.sorular.length}</b> fotoğraflı soru ve <b>${Sensei.state.ozetler.length}</b> formül/özet kartı birikti.</p>
     </section>
     <section class="k"><h2>Konuların Hafıza Aşamaları (${UNITS.length} Konu)</h2>
       ${[4, 3, 2, 1, 0].map(n => {
@@ -895,20 +1186,11 @@
     ${r.mola[0] + r.soru[1] + r.video[1] > 30 ? `<section class="k"><h2>Son 7 Gün Odak Raporu</h2>${r.mola[0] ? `<p>Planlanan mola: ${saat(r.mola[0])}, gerçekleşen: <b>${saat(r.mola[1])}</b>.</p>` : ''}</section>` : ''}`;
   }
 
-  const KURALLAR = [
-    ['torii', 'Kütüphane kararı evde verilmez', 'Cuma-Cumartesi-Pazar sabah çantanı alıp çık. Masaya oturunca odak kendiliğinden gelir.'],
-    ['amat', 'Öncelik AYT (%68 AYT / %32 TYT)', 'TYT netin 75-83 bandında; seni TJÜ\'ye taşıyacak sıçrama AYT Matematik ve AYT Fen\'den gelecek.'],
-    ['kim', 'Kimyada video biter bitmez soru', 'Görkem Şahin / Ferrum tekrarından hemen sonra Orbital veya Aydın\'dan test çözmeden konuyu kapatma.'],
-    ['soru', '5 dakika kuralı', 'Bir soruda 5 dakika tıkandıysan inatlaşma; Soru Defterine yazıp geç, ertesi gün taze zihinle dön.'],
-    ['den', 'Perşembe denemesi analizsiz bitmez', 'Akşam 50 dakikalık Kör Tur + Sebep Analizi, 3 yeni deneme çözmekten daha çok net artırır.'],
-    ['ay', 'Kaçan gün borç olmaz', 'Hasta veya yorgun günde "Bugün zor geçiyor (80 dk)" düğmesini kullan; motor kalan konuları otomatik dengeler.']
-  ];
-
   function ayarEkran() {
     const a = ayar();
-    return geri('Ayarlar & Yedekleme', 'Değişiklikler programı anında günceller. Verilerin sadece bu telefonda saklanır.') + `
+    return geri('Ayarlar & Yedekleme', 'Saat değişiklikleri hem programı hem otomatik ders alarmlarını anında günceller.') + `
     <section class="k" style="display:grid;gap:12px">
-      <h2>Görünüm & Saatler</h2>
+      <h2>Görünüm & Ders Başlangıç Saatleri</h2>
       <div class="ikili">
         <button class="b ${a.tema === 'koyu' ? 'on' : 'a'}" data-temasec="koyu">夜 Gece Mürekkebi (Koyu)</button>
         <button class="b ${a.tema === 'acik' ? 'on' : 'a'}" data-temasec="acik">昼 Washi Kağıdı (Açık)</button>
@@ -928,36 +1210,42 @@
     </section>
 
     <section class="k" style="display:grid;gap:10px">
-      <h2>Veri Yedeği</h2>
-      <p class="soluk">Haftada bir yedeği kopyalayıp notlarına kaydet; cihaz değiştirirsen buradan geri yükleyebilirsin.</p>
-      <button class="b" data-yedek="al">Yedeği Panoya Kopyala</button>
-      <label for="yedek">Yedekten Geri Yükle<textarea id="yedek" rows="3" placeholder="Yedek kodunu buraya yapıştır..."></textarea></label>
-      <button class="b a" data-yedek="yukle">Yedeği Yükle</button>
+      <h2>Tam Paket Yedeği (Fotoğraflar + Rehber.md + Tikler)</h2>
+      <button class="b" type="button" data-senseizip="1">${simge('klasor', '#fff', 'width="16" height="16"')} Tüm Klasörü (.zip) İndir</button>
+      <button class="b a" type="button" data-paketyukle="1">ZIP Paketinden Geri Yükle</button>
+      <details>
+        <summary><span>Sadece Tik & Net Metin Yedeği</span><span class="orn">JSON</span></summary>
+        <div style="display:grid;gap:8px;margin-top:8px">
+          <button class="b a" data-yedek="al">Metin Yedeğini Kopyala</button>
+          <textarea id="yedek" rows="3" placeholder="Metin yedeğini buraya yapıştır..."></textarea>
+          <button class="b a" data-yedek="yukle">Metin Yedeğini Yükle</button>
+        </div>
+      </details>
     </section>`;
   }
 
   const geri = (b, p) => `<div class="ust"><div><button class="b a" data-alt="">← Menüye dön</button></div><h1>${b}</h1><p>${p}</p></div>`;
 
   function menuEkran() {
+    if (alt === 'alarm') return alarmEkran();
     if (alt === 'hedef') return hedefEkran();
     if (alt === 'rank') return rankEkran();
     if (alt === 'gelisim') return gelisimEkran();
     if (alt === 'ayar') return ayarEkran();
-    if (alt === 'kural') return geri('Çalışma İlkeleri', 'Sınava kadar pusulan olacak 6 kural.') + `<section class="k">${KURALLAR.map(([i, b, p]) => `<div class="kural">${simge(i, 'var(--akane)')}<div><h3>${b}</h3><p class="soluk">${p}</p></div></div>`).join('')}</section>`;
 
-    const rh = hafta(), hdf = aktifHedef();
+    const rh = hafta(), hdf = aktifHedef(), sr = AlarmMerkezi.siradakiAlarm(ayar());
     const yuzde = s => { const l = ISLER[s] || []; return l.filter(i => bittiMi(i.id)).reduce((t, i) => t + i.dk, 0) / Math.max(1, l.reduce((t, i) => t + i.dk, 0)); };
     const maddeler = [
+      ['alarm', 'zil', 'Otomatik Ders & Hafta Sonu Alarmları', sr ? `Sıradaki: ${sr.gunAd} ${sr.saat} (${sr.baslik})` : 'Güne özel alarm kur'],
       ['hedef', 'bayrak', 'TJÜ & Mühendislik Hedefi', `${hdf.ad} (${hdf.sira.toLocaleString('tr')}) · Net simülatörü & B planı`],
       ['rank', 'kupa', 'Haftalık Rank & Tempo', `${rankAd(rh.n)} · ${rh.puan} puan`],
-      ['gelisim', 'abiy', 'Gelişim & Hafıza', 'Kütüphane zinciri ve konuların hafıza aşamaları'],
-      ['kural', 'kural', 'Çalışma Kuralları', 'AYT odak, 5 dakika kuralı ve kör tur ilkeleri'],
-      ['ayar', 'ayar', 'Ayarlar & Yedekleme', 'Tema (Gece/Washi), dershane saatleri, veri yedeği']
+      ['gelisim', 'abiy', 'Gelişim & Hafıza', `Kütüphane zinciri · ${Sensei.state.sorular.length} foto soru · ${Sensei.state.ozetler.length} özet`],
+      ['ayar', 'ayar', 'Ayarlar & Klasör Yedekleme', 'Tema (Gece/Washi), dershane saatleri, ZIP arşivi']
     ];
 
     return `<div class="ust">
       <span class="jp-etiket">総覧 · YKS Rotam — TJÜ Yolu</span>
-      <h1>Komuta Merkezi</h1>
+      <h1>Hedef & Komuta</h1>
       <p>TYT'ye <b>${Math.max(0, gunFarki(bugun, TYT_GUN))}</b>, AYT'ye <b>${Math.max(0, gunFarki(bugun, AYT_GUN))}</b> gün kaldı.</p>
     </div>
     <section class="k" style="display:grid;gap:7px">
@@ -969,10 +1257,10 @@
     </div>`;
   }
 
-  /* ================= ÇİZİM VE NAVİGASYON ================= */
+  /* ================= ÇİZİM VE 5 ANA SEKME ================= */
   const SEK = [
     ['bugun', 'torii', 'Bugün', bugunEkran],
-    ['harita', 'harita', 'Harita', haritaEkran],
+    ['sensei', 'sensei', 'Sensei', senseiEkran],
     ['dersler', 'tur', 'Dersler', dersEkran],
     ['deneme', 'grafik', 'Deneme', denemeEkran],
     ['menu', 'menu', 'Hedef', menuEkran]
@@ -1025,14 +1313,156 @@
     }
   }
 
+  /* ================= ÇALAN ALARM TAM EKRAN MODALI ================= */
+  AlarmMerkezi.onAlarmDegisti(al => {
+    const m = $('#alarm-modal');
+    if (!m) return;
+    if (!al) { m.hidden = true; return; }
+    m.hidden = false;
+    m.innerHTML = `<span class="jp-etiket">目覚まし · Ders Alarmı Çalıyor</span>
+      <div class="dev-saat">${es(al.saat)}</div>
+      <h2>${es(al.baslik)}</h2>
+      <p style="color:#94A3B8;max-width:340px">${es(al.aciklama || '')}</p>
+      <div class="sira" style="width:100%;max-width:360px;margin-top:8px">
+        <button class="b yesil" data-alarmaksiyon="basla">Masadayım · İlk Bloğu Başlat</button>
+        <button class="b a" data-alarmaksiyon="ertele">5 Dakika Ertele</button>
+        <button class="b a" data-alarmaksiyon="kapat">Alarmı Kapat</button>
+      </div>`;
+  });
+
+  /* ================= DOSYA GİRDİLERİ (FOTOĞRAF & ARŞİV PAKETİ) ================= */
+  async function fotoSecildi(file) {
+    if (!file) return;
+    try {
+      bildir('Fotoğraf kaydediliyor...');
+      const dataUrl = await Sensei.fotoKucult(file);
+      const ders = F.sders || 'amat';
+      const yeni = await Sensei.soruOlustur({ ders, konu: '', fotoDataUrl: dataUrl, bugun });
+      aktifSoruId = yeni.id;
+      sekme = 'sensei'; senseiAlt = 'soru';
+      ciz(); scrollTo(0, 0);
+      if (Sensei.apiKeyAl()) {
+        // Otomatik olarak Sensei'nin konuyu tespit edip "nerede takıldın?" sormasını başlat
+        senseiSohbetTetikle(yeni.id, '', false);
+      } else {
+        bildir('Fotoğraf kasaya kaydedildi! Gemini köprüsüne gönderebilirsin.');
+      }
+    } catch {
+      bildir('Fotoğraf okunamadı.');
+    }
+  }
+
+  $('#foto-sec-kamera')?.addEventListener('change', e => { fotoSecildi(e.target.files?.[0]); e.target.value = ''; });
+  $('#foto-sec-galeri')?.addEventListener('change', e => { fotoSecildi(e.target.files?.[0]); e.target.value = ''; });
+  $('#paket-yukle-input')?.addEventListener('change', async e => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const ekYedek = await Sensei.pakettenYukle(f);
+      if (ekYedek) {
+        try {
+          const y = JSON.parse(ekYedek);
+          for (const a of ALAN) if (y[a] && typeof y[a] === 'object') D[a] = { ...D[a], ...y[a] };
+          yerel(); gec();
+        } catch {}
+      }
+      ciz(); bildir('Klasör paketi, fotoğraflar ve GeminiRehber.md geri yüklendi!');
+    } catch (err) {
+      bildir('Paket yüklenemedi: ' + (err?.message || 'Hatalı dosya'));
+    }
+  });
+
+  async function senseiSohbetTetikle(soruId, mesaj, dogrudanCoz) {
+    senseiYukleniyor = true; ciz();
+    try {
+      const s = Sensei.state.sorular.find(x => x.id === soruId);
+      await Sensei.soruMesajGonder(soruId, mesaj, { bugun, dersAd: DERS[s?.ders] || 'YKS', dogrudanCoz });
+      F.schat = '';
+      senseiYukleniyor = false; ciz();
+    } catch (err) {
+      senseiYukleniyor = false; ciz();
+      bildir('Gemini bağlantı hatası: ' + (err?.message === 'API_YOK' ? 'Önce API anahtarı gir veya Köprü düğmesini kullan.' : err?.message));
+    }
+  }
+
   /* ================= OLAY DİNLEYİCİLERİ ================= */
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
+    const img = e.target.closest('[data-fotozoom]');
+    if (img) { fotoTam = fotoTam === img.dataset.fotozoom ? false : img.dataset.fotozoom; const y = scrollY; ciz(); scrollTo(0, y); return; }
+
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'tematus') { koy('ayar', 'tema', ayar().tema === 'koyu' ? 'acik' : 'koyu'); ciz(); sahne(); return; }
+    if (b.id === 'alarmtus') { sekme = 'menu'; alt = 'alarm'; titre(15); ciz(); scrollTo(0, 0); return; }
     const s = b.dataset;
+
+    // Çalan alarm aksiyonları
+    if (s.alarmaksiyon) {
+      const aktif = AlarmMerkezi.aktifAl();
+      if (s.alarmaksiyon === 'kapat') AlarmMerkezi.alarmDurdur();
+      else if (s.alarmaksiyon === 'ertele') { const st = AlarmMerkezi.ertele5Dk(aktif?.baslik); bildir(`Alarm ${st} saatine ertelendi.`); ciz(); }
+      else if (s.alarmaksiyon === 'basla') { AlarmMerkezi.alarmDurdur(); if (!bittiMi(yolId('kutup'))) koy('done', yolId('kutup'), bugun); const x = siraIs(); if (x) calis(x); else ciz(); }
+      return;
+    }
+
+    // Alarm merkezi kontrolleri
+    if (s.alarmmaster) { const c = AlarmMerkezi.al(); c.acik = !c.acik; AlarmMerkezi.kaydet(); titre(15); ciz(); return; }
+    if (s.alarmtest) { AlarmMerkezi.sesCalBirKez(); bildir('Alarm sesi çalındı.'); return; }
+    if (s.alarmizin) { const iz = await AlarmMerkezi.bildirimIzniIste(); ciz(); bildir(iz === 'granted' ? 'Bildirim izni açıldı!' : 'Tarayıcı ayarlardan bildirim izni kapalı.'); return; }
+    if (s.alarmsifirla) { AlarmMerkezi.sifirlaOtomatik(); ciz(); bildir('Alarmlar ders saatlerine göre sıfırlandı.'); return; }
+    if (s.alarmics) { AlarmMerkezi.icsIndir(ayar(), s.alarmics === 'haftasonu'); bildir('Takvim/Alarm dosyası indirildi; açarak telefona kaydet.'); return; }
+    if (s.agun !== undefined) { const c = AlarmMerkezi.al(), g = c.gunler[+s.agun]; if (g) { g.aktif = !g.aktif; AlarmMerkezi.kaydet(); ciz(); } return; }
+    if (s.ahaz !== undefined) { const c = AlarmMerkezi.al(), g = c.gunler[+s.ahaz]; if (g) { g.hazirlik = !g.hazirlik; AlarmMerkezi.kaydet(); ciz(); } return; }
+    if (s.aders !== undefined) { const c = AlarmMerkezi.al(), g = c.gunler[+s.aders]; if (g) { g.ders = !g.ders; AlarmMerkezi.kaydet(); ciz(); } return; }
+    if (s.oagun !== undefined) { const g = +s.oagun; ozelAlarmGunSec = ozelAlarmGunSec.includes(g) ? ozelAlarmGunSec.filter(x => x !== g) : [...ozelAlarmGunSec, g]; ciz(); return; }
+    if (s.oatoggle) { const c = AlarmMerkezi.al(), x = c.ozelAlarmlar.find(o => o.id === s.oatoggle); if (x) { x.aktif = !x.aktif; AlarmMerkezi.kaydet(); ciz(); } return; }
+    if (s.oasil) { const c = AlarmMerkezi.al(); c.ozelAlarmlar = c.ozelAlarmlar.filter(o => o.id !== s.oasil); AlarmMerkezi.kaydet(); ciz(); return; }
+
+    // Sensei kontrolleri
+    if (s.salt) { senseiAlt = s.salt; titre(10); ciz(); scrollTo(0, 0); return; }
+    if (s.senseisoru) { F.sders = s.senseisoru; sekme = 'sensei'; senseiAlt = 'soru'; ciz(); scrollTo(0, 0); return; }
+    if (s.fotosec) { $(s.fotosec === 'kamera' ? '#foto-sec-kamera' : '#foto-sec-galeri')?.click(); return; }
+    if (s.senseibaslat) { if (aktifSoruId) senseiSohbetTetikle(aktifSoruId, '', s.senseibaslat === 'coz'); return; }
+    if (s.kopru) {
+      const sr = Sensei.state.sorular.find(x => x.id === s.kopru);
+      const sn = await Sensei.tarayiciKoprusuneGonder(sr, 'soru');
+      if (sn === 'kopyalandi') bildir('Rehber komutu panoya kopyalandı, Gemini açıldı!');
+      return;
+    }
+    if (s.ozetkopru) {
+      const ist = String(F.oistek || DERS[F.oders || 'akim']).trim();
+      await Sensei.tarayiciKoprusuneGonder(null, 'ozet', ist);
+      bildir('Özet komutu kopyalandı, Gemini açıldı!');
+      return;
+    }
+    if (s.soruac) { aktifSoruId = s.soruac; sekme = 'sensei'; senseiAlt = 'soru'; F.mkonu = undefined; F.mtakilma = undefined; F.mkural = undefined; F.mcozum = undefined; ciz(); scrollTo(0, 0); return; }
+    if (s.fotosil) { await Sensei.soruSil(s.fotosil); if (aktifSoruId === s.fotosil) aktifSoruId = null; ciz(); bildir('Soru fotoğrafı silindi.'); return; }
+    if (s.fotook || s.fotoyarin) {
+      const id = s.fotook || s.fotoyarin, ok = !!s.fotook;
+      const g = await Sensei.soruTekrarCevap(id, ok, bugun);
+      titre(25); ciz();
+      bildir(ok ? (g?.kutu >= 4 ? 'Garanti mührü aldı (極)!' : `Süper! ${ tarih(g?.sonrakiGun) } günü tekrar soracağım.`) : 'Yarın tekrar karşına çıkacak.');
+      return;
+    }
+    if (s.ozetok || s.ozetyarin) {
+      const id = s.ozetok || s.ozetyarin, ok = !!s.ozetok;
+      const g = await Sensei.ozetTekrarCevap(id, ok, bugun);
+      titre(20); ciz();
+      bildir(ok ? (g?.kutu >= 5 ? 'Tam yerleşti (極)!' : `Sonraki tekrar: ${tarih(g?.sonrakiGun)}`) : 'Yarın tekrar gösterilecek.');
+      return;
+    }
+    if (s.ozetsil) { await Sensei.ozetSil(s.ozetsil); ciz(); bildir('Özet kartı silindi.'); return; }
+    if (s.keykaydet) { const v = $('#g-apikey')?.value || ''; Sensei.apiKeyYaz(v); ciz(); bildir(v.trim() ? 'Gemini API anahtarı bu cihaza kaydedildi!' : 'API anahtarı kaldırıldı.'); return; }
+    if (s.mdkaydet) { const v = $('#rehber-md-alan')?.value || ''; await Sensei.rehberGuncelle(v); bildir('GeminiRehber.md güncellendi!'); return; }
+    if (s.mdindir) { Sensei.mdIndir(); bildir('GeminiRehber.md indirildi.'); return; }
+    if (s.senseizip) { Sensei.zipIndir(yedekMetni()); bildir('Klasör paketi (GeminiRehber.md + sorular/*.jpg) indiriliyor!'); return; }
+    if (s.senseiklasor) { try { await Sensei.klasoreKaydet(yedekMetni()); bildir('Seçtiğin klasöre tüm fotoğraflar ve GeminiRehber.md yazıldı!'); } catch {} return; }
+    if (s.paketyukle) { $('#paket-yukle-input')?.click(); return; }
+
+    // Mevcut kontroller
     if (s.tik) return tikle(s.tik, b);
     if (s.kurulum) { koy('ayar', 'kurulumTamam', 1); ciz(); return; }
     if (s.dentur) { koy('ayar', 'denemeTur', { ...(ayar().denemeTur || {}), [bugun]: s.dentur }); titre(15); ciz(); bildir(`Bugünkü deneme ${s.dentur.toUpperCase()} olarak ayarlandı.`); return; }
+    if (s.dmod) { dersMod = s.dmod; ciz(); if (dersMod === 'yol') $('#yolcu')?.scrollIntoView({ block: 'center' }); else scrollTo(0, 0); return; }
     if (s.dfiltre) { dersFiltre = s.dfiltre; ciz(); return; }
     if (s.sfiltre) { sehirFiltre = s.sfiltre; ciz(); return; }
     if (s.hedefsec) { koy('ayar', 'hedefId', s.hedefsec); titre(20); ciz(); bildir('Ana hedef güncellendi.'); return; }
@@ -1053,11 +1483,10 @@
       ciz(); bildir(`${satirlar.length} ödev programa eklendi!`);
       return;
     }
-    if (s.gor) { gorunum = s.gor; ciz(); if (gorunum === 'yol') $('#yolcu')?.scrollIntoView({ block: 'center' }); else scrollTo(0, 0); return; }
     if (s.durak) {
       const u = BIRIM[s.durak];
       if (!u) { sekme = 'menu'; alt = 'hedef'; ciz(); scrollTo(0, 0); return; }
-      sekme = 'dersler'; dersFiltre = 'hepsi'; alt = null; ciz();
+      sekme = 'dersler'; dersMod = 'konu'; dersFiltre = 'hepsi'; alt = null; ciz();
       const d = document.getElementById('k-' + u.id);
       if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); }
       return;
@@ -1111,7 +1540,7 @@
       return;
     }
     if (s.rank) { sekme = 'menu'; alt = 'rank'; ciz(); scrollTo(0, 0); return; }
-    if (s.git) { sekme = s.git; alt = null; A.adim = 0; titre(10); ciz(); if (s.git === 'harita' && gorunum === 'yol') $('#yolcu')?.scrollIntoView({ block: 'center' }); else scrollTo(0, 0); return; }
+    if (s.git) { sekme = s.git; alt = null; A.adim = 0; titre(10); ciz(); scrollTo(0, 0); return; }
     if (s.alt !== undefined) {
       if (s.alt === 'odev') { sekme = 'bugun'; alt = 'odev'; }
       else { sekme = 'menu'; alt = s.alt || null; }
@@ -1135,7 +1564,7 @@
     if (s.yedek) {
       const k = $('#yedek');
       if (s.yedek === 'al') {
-        const t = JSON.stringify(Object.fromEntries(ALAN.map(a => [a, D[a]])));
+        const t = yedekMetni();
         (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => bildir('Yedek panoya kopyalandı!'), () => { k.value = t; k.select(); bildir('Kutudaki metni kopyala.'); });
       } else {
         try {
@@ -1153,8 +1582,12 @@
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'f-dkit') { F.dkit = t.value; ciz(); return; }
-    if (t.id === 's-basd' && t.value) { koy('ayar', 'basDershane', t.value); ciz(); bildir('Dershane sonrası saat kaydedildi.'); }
-    if (t.id === 's-bass' && t.value) { koy('ayar', 'basSerbest', t.value); ciz(); bildir('Kütüphane başlangıç saati kaydedildi.'); }
+    if (t.id === 'al-ses') { const c = AlarmMerkezi.al(); c.ses = t.value; AlarmMerkezi.kaydet(); AlarmMerkezi.sesCalBirKez(); ciz(); return; }
+    if (t.id === 'al-haz') { const c = AlarmMerkezi.al(); c.hazirlikFark = +t.value; AlarmMerkezi.kaydet(); ciz(); bildir('Hafta sonu hazırlık süresi güncellendi.'); return; }
+    if (t.dataset?.aozelsaat !== undefined) { const c = AlarmMerkezi.al(), g = c.gunler[+t.dataset.aozelsaat]; if (g) { g.ozelSaat = t.value; AlarmMerkezi.kaydet(); ciz(); bildir('Gün saati güncellendi.'); } return; }
+    if (t.id === 'oa-saat') { F.oasaat = t.value; return; }
+    if (t.id === 's-basd' && t.value) { koy('ayar', 'basDershane', t.value); ciz(); bildir('Dershane sonrası saat ve alarmlar güncellendi.'); }
+    if (t.id === 's-bass' && t.value) { koy('ayar', 'basSerbest', t.value); ciz(); bildir('Kütüphane saati ve hafta sonu alarmları güncellendi.'); }
     if (t.id === 's-pazar') { koy('ayar', 'pazarTatil', +t.value); ciz(); bildir('Pazar düzeni güncellendi.'); }
     if (t.id === 's-par') { koy('ayar', 'paragrafHerGun', +t.value); ciz(); bildir('Paragraf sıklığı güncellendi.'); }
   });
@@ -1199,19 +1632,69 @@
     F.qno = ''; F.qu = ''; titre(20); const y = scrollY; ciz(); scrollTo(0, y); bildir(`${q[1]} #${no} eklendi.`);
   }
 
-  document.addEventListener('submit', e => {
+  document.addEventListener('submit', async e => {
     e.preventDefault();
+    if (e.target.id === 'sensei-chat-form') {
+      const m = String(F.schat || '').trim();
+      if (!m || !aktifSoruId) return;
+      await senseiSohbetTetikle(aktifSoruId, m, false);
+      return;
+    }
+    if (e.target.id === 'manuel-soru-form') {
+      const s = Sensei.state.sorular.find(x => x.id === aktifSoruId);
+      if (!s) return;
+      const guncel = {
+        ...s,
+        konu: F.mkonu ?? s.konu,
+        takilma: F.mtakilma ?? s.takilma,
+        kural: F.mkural ?? s.kural,
+        cozum: F.mcozum ?? s.cozum
+      };
+      await Sensei.soruKaydet(guncel);
+      if (guncel.kural || guncel.takilma) {
+        await Sensei.rehbereHataEkle({ tarih: bugun, dersAd: DERS[s.ders] || s.ders, konu: guncel.konu, takilma: guncel.takilma, sebep: 'Manuel Kayıt', kural: guncel.kural });
+      }
+      ciz(); bildir('Soru notu ve GeminiRehber.md güncellendi!');
+      return;
+    }
+    if (e.target.id === 'ozet-uret-form') {
+      const istek = String(F.oistek || '').trim();
+      if (!istek) { bildir('Önce istediğin formül veya konuyu yaz.'); return; }
+      senseiYukleniyor = true; ciz();
+      try {
+        const ders = F.oders || 'akim';
+        await Sensei.geminiOzetUret({ ders, dersAd: DERS[ders], istek, bugun });
+        F.oistek = ''; senseiYukleniyor = false; ciz();
+        bildir('Özet kartı oluşturuldu ve aralıklı tekrara eklendi!');
+      } catch (err) {
+        senseiYukleniyor = false; ciz();
+        bildir('Hata: ' + (err?.message || 'Özet üretilemedi.'));
+      }
+      return;
+    }
+    if (e.target.id === 'manuel-ozet-form') {
+      const bas = String(F.mobas || '').trim(), ic = String(F.moic || '').trim();
+      if (!bas || !ic) { bildir('Başlık ve özet içeriğini doldur.'); return; }
+      const ders = F.oders || 'akim';
+      await Sensei.ozetOlustur({ ders, dersAd: DERS[ders], baslik: bas, icerik: ic, bugun });
+      F.mobas = ''; F.moic = ''; ciz();
+      bildir('Formül/Özet kartı kaydedildi!');
+      return;
+    }
+    if (e.target.id === 'ozel-alarm-form') {
+      const st = $('#oa-saat')?.value || F.oasaat || '21:00';
+      const etk = String(F.oaetiket || 'Özel Çalışma Alarmı').trim();
+      if (!ozelAlarmGunSec.length) { bildir('En az bir gün seç.'); return; }
+      const c = AlarmMerkezi.al();
+      c.ozelAlarmlar.push({ id: 'oa' + Date.now(), saat: st, etiket: etk, gunler: [...ozelAlarmGunSec], aktif: true });
+      AlarmMerkezi.kaydet(); F.oaetiket = ''; ciz(); bildir('Özel alarm eklendi!');
+      return;
+    }
     if (e.target.id === 'odevform') {
       const baslik = String(F.obas || '').trim();
       if (!baslik) { $('#nethata').textContent = 'Ödev konusunu veya test aralığını yaz.'; return; }
       const id = 'od' + Date.now();
-      koy('odev', id, {
-        id, s: F.os || 'amat', baslik,
-        kaynak: F.okay || KAYNAK_LISTE[0],
-        dk: +F.odk || 50,
-        ekGun: bugun,
-        sonGun: F.oson || gunEkle(bugun, 7)
-      });
+      koy('odev', id, { id, s: F.os || 'amat', baslik, kaynak: F.okay || KAYNAK_LISTE[0], dk: +F.odk || 50, ekGun: bugun, sonGun: F.oson || gunEkle(bugun, 7) });
       F.obas = ''; titre(25); ciz(); bildir('Dershane ödevi programa yerleştirildi!');
       return;
     }
@@ -1256,7 +1739,11 @@
   const sinavMi = id => /:(ayt)?deneme/.test(id);
   const uyanik = async v => { try { if (v && !kilit) { kilit = await navigator.wakeLock?.request('screen'); if (kilit) kilit.onrelease = () => kilit = null; } else if (!v) await kilit?.release(); } catch {} };
   const molaYaz = (gun, pl, ms) => { oku(); koy('olcum', 'm:' + gun, [...(D.olcum['m:' + gun] || []), [pl, Math.min(MOLA_UST, Math.round(ms / 6e4))]]); };
-  const molaya = t => { const n = (D.olcum['m:' + O.gun] || []).length; O = { v: 2, tur: 'mola', gun: O.gun, t, plan: bloklar(P[0])[n]?.mola || 10, id: O.id, mod: O.mod }; };
+  const molaya = t => {
+    const n = (D.olcum['m:' + O.gun] || []).length;
+    O = { v: 2, tur: 'mola', gun: O.gun, t, plan: bloklar(P[0])[n]?.mola || 10, id: O.id, mod: O.mod };
+    AlarmMerkezi.sesCalBirKez('can');
+  };
 
   function akit() {
     oOku(); if (!O || O.tur !== 'calis' || !O.t) return;
@@ -1280,7 +1767,7 @@
   }
 
   const kron = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String((s / 60) | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-  const flas = () => { titre([250, 120, 250]); const e = O?.kucuk ? $('#akan') : $('#odak'); e?.classList.remove('yan'); void e?.offsetWidth; e?.classList.add('yan'); };
+  const flas = () => { AlarmMerkezi.sesCalBirKez('can'); titre([250, 120, 250]); const e = O?.kucuk ? $('#akan') : $('#odak'); e?.classList.remove('yan'); void e?.offsetWidth; e?.classList.add('yan'); };
 
   function odakCiz() {
     clearInterval(oz);
@@ -1289,7 +1776,7 @@
     $('#nav').inert = ekran.inert = acik;
     if (!O) { uyanik(false); return; }
 
-    const mola = O.tur === 'mola', i = P[0].b.flatMap(b => b.isler).find(x => x.id === O.id), ds = isDers(O.id);
+    const mola = O.tur === 'mola', ds = isDers(O.id);
     const soruModu = !mola && O.mod === 'q' && DEFTER_DERS.includes(ds);
     const akan = () => O.t ? Math.min(Date.now() - O.t, mola ? 1 / 0 : O.kal) : 0;
     const sq = () => (O.sq || 0) + (O.mod === 'q' ? akan() : 0);
@@ -1307,14 +1794,16 @@
       k.innerHTML = `<div><span class="jp-etiket">集中 · ${es(DERS[ds] || 'Odak')}</span><h2>${es(isAd(O.id))}</h2></div>
         <div class="saat" role="timer"></div>
         ${IS[O.id] ? `<div class="seg">${[['v', 'Konu / Video'], ['q', 'Soru Çözümü']].map(([m, y]) => `<button class="b ${O.mod === m ? 'on' : 'a'}" data-o="mod${m}">${y}</button>`).join('')}</div>` : ''}
-        ${soruModu ? `<div class="soruk ${dol ? 'dol' : ''}"><p>${dol ? 'Bu soruda 5 dakika doldu!' : 'Tek soru sayacı:'} <b id="sq">00:00</b></p><div class="sira">${dol ? d('yaz', 'Deftere yaz, geç', '') + d('devam', 'Devam et') : d('devam', 'Sonraki Soruya Geçtim')}</div></div>` : '<canvas id="ates" width="390" height="124"></canvas>'}
+        ${soruModu ? `<div class="soruk ${dol ? 'dol' : ''}"><p>${dol ? 'Bu soruda 5 dakika doldu!' : 'Tek soru sayacı:'} <b id="sq">00:00</b></p><div class="sira">${dol ? d('foto', 'Fotoğrafla Sensei\'ye Sor', '') + d('devam', 'Devam et') : d('devam', 'Sonraki Soruya Geçtim')}</div></div>` : '<canvas id="ates" width="390" height="124"></canvas>'}
         <div class="sira">${d('bitti', 'Bitti, Tikle', '')}${d('dur', O.t ? 'Duraklat' : 'Devam Et')}${d('kucult', 'Küçült')}${d('kapat', 'Kapat')}</div>`;
     }
 
+    let molaBittiCaldi = mola && kalan() <= 0;
     const yaz = () => {
       if (!O) return;
       const ms = kalan();
       if (!mola && ms <= 0) { akit(); ciz(); odakCiz(); flas(); return; }
+      if (mola && !molaBittiCaldi && ms <= 0) { molaBittiCaldi = true; flas(); odakCiz(); return; }
       const s = mola && ms < 0 ? '+' + kron(-ms) : kron(ms);
       a.innerHTML = `${simge('sayac', '#fff', 'width="16" height="16" style="vertical-align:-3px;margin-right:5px"')} ${es(mola ? 'Mola' : isAd(O.id))} · ${s} (Büyüt)`;
       if (O.kucuk) return;
@@ -1343,12 +1832,12 @@
       if (t === 'dur') O.t = O.t ? 0 : Date.now();
       else if (t === 'modv' || t === 'modq') { O.mod = t.slice(3); O.sq = 0; }
       else if (t === 'devam') O.sq = 0;
-      else if (t === 'yaz') { const u = IS[O.id]?.u || 'am-turev1'; O.kucuk = 1; oKay(); odakCiz(); defterAc(u); return; }
+      else if (t === 'foto') { F.sders = isDers(O.id); O.kucuk = 1; oKay(); odakCiz(); sekme = 'sensei'; senseiAlt = 'soru'; ciz(); return; }
     }
     titre(15); oKay(); ciz(); odakCiz();
   }
 
-  /* Üst Manga Panorama Döngüsü */
+  /* Üst Manga Panorama ve Otomatik Alarm Kontrol Döngüsü */
   const kitapSay = () => P[0]?.b.filter(b => b.isler.every(tamam)).length || 0;
   const sahneCtx = $('#sahne').getContext('2d');
   let kare = 0, konum = 0;
@@ -1374,10 +1863,23 @@
     const y = bugunKi();
     if (y !== bugun) { bugun = y; acikHafta = null; gec(); ciz(); bildir('Yeni gün başladı!'); return true; }
   };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { gunKontrol(); akit(); ciz(); odakCiz(); } });
-  setInterval(gunKontrol, 30000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { gunKontrol(); akit(); AlarmMerkezi.kontrolEt(ayar()); ciz(); odakCiz(); }
+  });
+
+  // Her 10 saniyede bir alarm ve gün kontrolü
+  setInterval(() => {
+    gunKontrol();
+    AlarmMerkezi.kontrolEt(ayar());
+  }, 10000);
+
+  Sensei.aboneOl(() => {
+    if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) ciz();
+  });
 
   gec(); oOku();
   konum = bittiMi(yolId('kutup')) ? 1 : bittiMi(yolId('kapi')) ? 0.5 : 0;
   ciz(); sahne(); setInterval(sahne, 180); odakCiz();
+  Sensei.baslat();
 }

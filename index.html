@@ -22,7 +22,10 @@
     <canvas id="sahne" width="390" height="124" role="img" aria-label="Evden Torii kapısına ve kütüphaneye giden manga sahnesi"></canvas>
     <div id="hud">
       <b id="gunsay" class="hud-hap">YKS Rotam</b>
-      <button id="tematus" class="hud-hap hud-tema" type="button" aria-label="Temayı değiştir">Washi</button>
+      <div style="display:flex;gap:6px">
+        <button id="alarmtus" class="hud-hap hud-tema" type="button" aria-label="Alarm merkezi">Alarm</button>
+        <button id="tematus" class="hud-hap hud-tema" type="button" aria-label="Temayı değiştir">Washi</button>
+      </div>
     </div>
   </header>
 
@@ -37,14 +40,21 @@
   <nav id="nav" aria-label="Ana menü"></nav>
   <div id="odak" role="dialog" aria-modal="true" aria-label="Odak sayacı" hidden></div>
   <button id="akan" data-o="ac" type="button" hidden></button>
+  <div id="alarm-modal" role="alertdialog" aria-modal="true" aria-label="Çalan alarm" hidden></div>
   <div id="bildir" role="status" aria-live="polite"></div>
+
+  <!-- Gizli dosya seçiciler (Kamera, Galeri, Klasör/ZIP Yedek Yükleme) -->
+  <input id="foto-sec-kamera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="foto-sec-galeri" type="file" accept="image/*" hidden>
+  <input id="paket-yukle-input" type="file" accept=".zip,.json" hidden>
 
   <script src="data.js"></script>
   <script src="engine.js"></script>
   <script src="art.js"></script>
+  <script src="sensei.js"></script>
+  <script src="alarm.js"></script>
   <script src="app.js"></script>
   <script>
-    // Android Chrome tek dokunuşla PWA kurulum desteği
     let kurOlay = null;
     window.addEventListener('beforeinstallprompt', e => {
       e.preventDefault();
